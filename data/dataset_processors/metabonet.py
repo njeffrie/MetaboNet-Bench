@@ -2,18 +2,21 @@ import pandas as pd
 import numpy as np
 import os
 
-# Fill nan values with zero only if there is a valid prior value within the horizon.
-def fill_nan_with_zero_within_horizon(df,
-                                      time_col,
-                                      target_col,
-                                      horizon):
-    t = pd.to_datetime(df[time_col])
-    h = pd.Timedelta(horizon)
-    s = df[target_col]
+GROUP_COLS = ['DatasetName', 'PtID']
 
-    last = t.where(s.notna()).ffill()
+
+def fill_nan_with_zero_within_horizon(df, time_col, target_col, horizon):
+    """Zero-fill NaNs within `horizon` after a real value of the same patient.
+
+    `df` must be sorted by time within each patient. The last real value is
+    tracked per patient so one patient's records never license another's fill.
+    """
+    t = df[time_col]
+    s = df[target_col]
+    groups = [df[c] for c in GROUP_COLS]
+    last = t.where(s.notna()).groupby(groups, sort=False).ffill()
     out = df.copy()
-    out.loc[s.isna() & last.notna() & (t - last <= h), target_col] = 0
+    out.loc[s.isna() & (t - last <= pd.Timedelta(horizon)), target_col] = 0
     return out
 
 def preprocess(ds_path: str):
@@ -31,23 +34,24 @@ def preprocess(ds_path: str):
     df = df[df['DataDtTm'].notna()]
     df = df[df['PtID'].notna()]
 
-    df = fill_nan_with_zero_within_horizon(df, time_col='DataDtTm', target_col='Insulin', horizon='1h')
-    df = fill_nan_with_zero_within_horizon(df, time_col='DataDtTm', target_col='Carbs', horizon='6h')
-    df = df[df['Insulin'].notna()]
-    df = df[df['Carbs'].notna()]
-
     df['DataDtTm'] = pd.to_datetime(df['DataDtTm'])
-    df['DataDtTm'] = df['DataDtTm'].dt.floor('5min')
-    df['CGM'] = pd.to_numeric(df['CGM'], errors='coerce')
-    df['Insulin'] = pd.to_numeric(df['Insulin'], errors='coerce')
-    df['Carbs'] = pd.to_numeric(df['Carbs'], errors='coerce')
     # Drop rows flagged MDI by either column. Compare positively and fill
     # missing values so unknown delivery method is kept, not silently dropped.
     is_mdi = ((df['insulin_delivery_device'] == 'Multiple Daily Injections')
               | (df['insulin_delivery_modality'] == 'MDI'))
     df = df[~is_mdi.fillna(False)]
-    df['Carbs'] = df['Carbs'].clip(lower=0.0, upper=200.0)
+    # Sort before filling: the fill looks back in time within each patient.
+    df = df.sort_values(GROUP_COLS + ['DataDtTm']).reset_index(drop=True)
 
-    df = df.sort_values(['DatasetName', 'PtID', 'DataDtTm'])
+    df = fill_nan_with_zero_within_horizon(
+        df, time_col='DataDtTm', target_col='Insulin', horizon='1h')
+    df = fill_nan_with_zero_within_horizon(
+        df, time_col='DataDtTm', target_col='Carbs', horizon='6h')
+    df = df[df['Insulin'].notna() & df['Carbs'].notna()]
+
+    df['DataDtTm'] = df['DataDtTm'].dt.floor('5min')
+    for col in ['CGM', 'Insulin', 'Carbs']:
+        df[col] = pd.to_numeric(df[col], errors='coerce')
+    df['Carbs'] = df['Carbs'].clip(lower=0.0, upper=200.0)
     df = df.reset_index(drop=True)
     return df[['PtID', 'DataDtTm', 'CGM', 'Insulin', 'Carbs', 'DatasetName']]
