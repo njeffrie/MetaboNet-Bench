@@ -1,6 +1,5 @@
 from tqdm import tqdm
 import pandas as pd
-import numpy as np
 import click
 from pathlib import Path
 from dataset_processors import metabonet
@@ -21,7 +20,6 @@ class DatsetPreprocessor:
         return metabonet.preprocess(self.dataset_path)
 
     def interpolate_data(self, max_gap_minutes: int = 30):
-        patient_ids = self.dataset['PtID'].unique()
         ds = pd.DataFrame()
 
         sequence_id = 0
@@ -40,24 +38,25 @@ class DatsetPreprocessor:
                 patient_data['Carbs'] = patient_data['Carbs'].fillna(value=0.0)
                 patient_data['PtID'] = patient_data['PtID'].ffill()
 
-                # Interpolate CGM but only keep sub-30 minute gaps bookended by valid data.
-                patient_data['CGM'] = patient_data['CGM'].interpolate(
-                    method='linear',
-                    limit_direction='forward',
-                    limit=6,
-                    limit_area='inside')
-                mask = patient_data['CGM'].isna()
-                mask = mask.where(mask, other=np.nan).infer_objects()
-                mask = mask.bfill(limit=6, limit_area='outside')
-                mask = mask.isna()
-                patient_data['CGM'] = patient_data['CGM'].where(mask, other=np.nan)
+                # The regrid leaves DatasetName unset on inserted timestamps.
+                patient_data['DatasetName'] = ds_name
 
-                # Find sequences of non-missing CGM data and number them.
+                # Interpolate CGM only across gaps of at most max_gap_minutes
+                # that are bookended by valid data; longer gaps stay missing.
+                cgm = patient_data['CGM']
+                missing = cgm.isna()
+                run_length = missing.groupby(
+                    (~missing).cumsum()).transform('sum')
+                short_gap = missing & (run_length <= max_gap_minutes // 5)
+                patient_data['CGM'] = cgm.where(
+                    ~short_gap, cgm.interpolate(limit_area='inside'))
+
+                # Number runs of non-missing CGM, continuing after the IDs
+                # already handed out so no two patients share a SequenceID.
                 is_not_nan = patient_data['CGM'].notna()
                 starts = is_not_nan & (~is_not_nan.shift(1, fill_value=False))
                 patient_data['SequenceID'] = starts.cumsum() - 1 + sequence_id
-
-                sequence_id = patient_data['SequenceID'].max()
+                sequence_id += int(starts.sum())
                 patient_data = patient_data[patient_data['CGM'].notna()]
 
                 ds = pd.concat([
