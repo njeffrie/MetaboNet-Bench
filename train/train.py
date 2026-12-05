@@ -39,12 +39,14 @@ if str(PROJECT_ROOT) not in sys.path:
 from models.lstm import LSTMModel
 from models.UniTS import build_units_model
 from models.gluforecast import GluForecastModel
+from models.gluformer import GluformerModel, gluformer_features
 from train.hparams import (
     AblationHyperParams,
     TrainHParams,
     LSTMHParams,
     UniTSHParams,
     GluForecastHParams,
+    GluformerHParams,
     default_ablation_hparams,
     load_hparams_json,
 )
@@ -110,8 +112,12 @@ def _maybe_enable_cudnn_benchmark(device: str) -> None:
 class GlucoseDataset(Dataset):
     """Sliding-window dataset over preprocessed MetaboNet parquet."""
 
-    def __init__(self, df: pd.DataFrame, feature_cols: list[str]):
+    def __init__(self, df: pd.DataFrame, feature_cols: list[str],
+                 featurize: Callable | None = None):
         self.feature_cols = feature_cols
+        # Optional (timestamps, cgm) -> per-step features, replacing
+        # feature_cols for models that need inputs derived from time.
+        self.featurize = featurize
         self.windows: list[tuple[np.ndarray, np.ndarray]] = []
         self._build_windows(df)
 
@@ -122,9 +128,12 @@ class GlucoseDataset(Dataset):
                 continue
 
             cgm = seq_data['CGM'].values.astype(np.float32)
-            features = np.column_stack(
-                [seq_data[c].values.astype(np.float32) for c in self.feature_cols]
-            )
+            if self.featurize:
+                features = self.featurize(seq_data['DataDtTm'].values, cgm)
+            else:
+                features = np.column_stack(
+                    [seq_data[c].values.astype(np.float32)
+                     for c in self.feature_cols])
 
             for i in range(0, seq_len - MIN_SEQUENCE_LENGTH + 1, STEP_SIZE):
                 x = features[i:i + SEQ_LEN]
@@ -179,10 +188,14 @@ def make_gluforecast(
     return model.to(device)
 
 
+def make_gluformer(device: str, gluformer_hp: GluformerHParams) -> nn.Module:
+    model = GluformerModel(len_seq=SEQ_LEN, len_pred=PRED_LEN,
+                           **asdict(gluformer_hp))
+    return model.to(device)
+
+
 def forward_pred(model: nn.Module, model_type: str, x_batch: torch.Tensor) -> torch.Tensor:
-    if model_type == 'lstm':
-        return model(x_batch)
-    if model_type == 'gluforecast':
+    if model_type in ('lstm', 'gluforecast', 'gluformer'):
         return model(x_batch)
     pred = model(
         x_enc=x_batch, x_mark_enc=None,
@@ -221,7 +234,8 @@ def run_training_loop(
         lr=train_hp.lr,
         weight_decay=train_hp.weight_decay,
     )
-    criterion = nn.MSELoss()
+    # Gluformer brings its own likelihood loss; the rest train on MSE.
+    criterion = getattr(model, 'loss', nn.MSELoss())
 
     best_val_loss = float('inf')
     best_state: dict | None = None
@@ -344,8 +358,13 @@ def train_one(
         print(f'Training {run_name}  (features={feature_cols}, device={job.device})')
         print(f'{"="*70}')
 
-    train_ds = GlucoseDataset(train_df, feature_cols)
-    val_ds = GlucoseDataset(val_df, feature_cols)
+    featurize = None
+    if job.model_type == 'gluformer':
+        if job.feature_set != 'cgm':
+            raise ValueError('gluformer only supports the cgm feature set')
+        featurize = gluformer_features
+    train_ds = GlucoseDataset(train_df, feature_cols, featurize)
+    val_ds = GlucoseDataset(val_df, feature_cols, featurize)
     if not quiet:
         print(f'  Train windows: {len(train_ds)},  Val windows: {len(val_ds)}')
 
@@ -361,6 +380,8 @@ def train_one(
         model = make_units(job.device, ablation_hp.units)
     elif job.model_type == 'gluforecast':
         model = make_gluforecast(job.feature_set, job.device, ablation_hp.gluforecast)
+    elif job.model_type == 'gluformer':
+        model = make_gluformer(job.device, ablation_hp.gluformer)
     else:
         raise ValueError(f'Unknown model type: {job.model_type}')
 
