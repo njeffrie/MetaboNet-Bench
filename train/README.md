@@ -37,6 +37,11 @@ python -m train.train \
 
 Optional flags (CUDA): `--amp --tf32` on both commands.
 
+Gluformer trains with the same script (`--models gluformer --feature_sets cgm`;
+no Optuna search) and writes `checkpoints/gluformer_cgm.pth`, which the
+benchmark loads as `--model gluformer-cgm`. It uses its own likelihood loss, so
+its losses are not comparable with the other models' MSE.
+
 Checkpoints are written under `checkpoints/` at the repo root (layout may include a nested `checkpoints/` directory depending on your setup). The benchmark loads ablation weights from `checkpoints/` via [models/models.py](../models/models.py).
 
 ## Convenience script

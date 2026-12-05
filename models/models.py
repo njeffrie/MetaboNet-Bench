@@ -7,7 +7,7 @@ try:
 except ImportError:
     pass
 
-from models.gluformer import Gluformer
+from models.gluformer import Gluformer, GluformerLocal
 from models.zoh import ZeroOrderHold
 from models.linear import LinearExtrapolation
 from models.lstm import LSTM
@@ -28,6 +28,7 @@ _ABLATION_MODELS = {
     'units-cgm-insulin':       ('units', 'cgm_insulin'),
     'units-cgm-carbs':         ('units', 'cgm_carbs'),
     'units-cgm-insulin-carbs': ('units', 'cgm_insulin_carbs'),
+    'gluformer-cgm': ('gluformer', 'cgm'),
     'gluforecast-cgm':               ('gluforecast', 'cgm'),
     'gluforecast-cgm-insulin':       ('gluforecast', 'cgm_insulin'),
     'gluforecast-cgm-carbs':         ('gluforecast', 'cgm_carbs'),
@@ -77,6 +78,8 @@ def get_model(name, device='cpu'):
             return LSTM(ckpt, feature_set=feature_set, device=device)
         elif model_type == 'units':
             return UniTS(ckpt, feature_set=feature_set, device=device)
+        elif model_type == 'gluformer':
+            return GluformerLocal(ckpt, device=device)
         else:
             return GluForecast(ckpt, feature_set=feature_set, device=device)
     else:

@@ -49,10 +49,23 @@ class GluForecastHParams:
     dropout: float = 0.1
 
 
+@dataclass
+class GluformerHParams:
+    d_model: int = 512
+    n_heads: int = 12
+    d_fcn: int = 2048
+    r_drop: float = 0.1
+    activ: str = 'relu'
+    num_enc_layers: int = 2
+    num_dec_layers: int = 1
+    distil: bool = True
+
+
 MODEL_HPARAM_CLASSES = {
     'lstm': LSTMHParams,
     'units': UniTSHParams,
     'gluforecast': GluForecastHParams,
+    'gluformer': GluformerHParams,
 }
 
 
@@ -62,6 +75,7 @@ class AblationHyperParams:
     lstm: LSTMHParams = field(default_factory=LSTMHParams)
     units: UniTSHParams = field(default_factory=UniTSHParams)
     gluforecast: GluForecastHParams = field(default_factory=GluForecastHParams)
+    gluformer: GluformerHParams = field(default_factory=GluformerHParams)
 
 
 def default_ablation_hparams() -> AblationHyperParams:
