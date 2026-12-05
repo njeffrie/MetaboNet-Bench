@@ -1,20 +1,11 @@
-"""Gluformer: the Hub runner, plus the architecture for local training.
-
-The architecture is ported from the Gluformer repository. Module and
-parameter names are unchanged, so `GluformerModel` state dicts load into the
-Hub model (`GluformerForTimeSeries`) and vice versa.
-"""
-import math
-
 from transformers import AutoModel, AutoConfig
 from datetime import datetime
-import numpy as np
 import torch
+import pandas as pd
+import math
+import numpy as np
 import torch.nn as nn
 import torch.nn.functional as F
-import pandas as pd
-
-LEN_LABEL = 60  # history steps the decoder sees before the forecast
 
 
 class Gluformer:
@@ -38,35 +29,28 @@ class Gluformer:
         return pred.squeeze(-1).cpu().numpy()
 
 
+# Architecture ported from the Gluformer repository. Module and parameter
+# names are unchanged, so state dicts are interchangeable with the Hub model.
+
 def normalize_glucose(glucose):
     return (glucose - 38) / (402 - 38) * 10 - 5
 
 
-def unnormalize_glucose(glucose):
-    return (glucose + 5) / 10 * (402 - 38) + 38
-
-
 def time_features(ts):
     """Timestamps -> [..., 5] calendar features scaled to about [-1, 1]."""
-    ts = np.asarray(ts, dtype='datetime64[ns]')
     d, y, m, h = (ts.astype(f'datetime64[{u}]') for u in 'DYMh')
-    minute = ts.astype('datetime64[m]')
     return np.stack((
         ((d - y).astype(np.int64) + 1) / 182.5 - 1,  # day of year
         ((d - m).astype(np.int64) + 1) / 15.5 - 1,   # day of month
         ((d.astype(np.int64) + 3) % 7) / 3.5 - 1,    # weekday, Monday = 0
         (h - d).astype(np.int64) / 12 - 1,           # hour
-        (minute - h).astype(np.int64) / 30 - 1,      # minute
+        (ts.astype('datetime64[m]') - h).astype(np.int64) / 30 - 1,  # minute
     ), axis=-1)
 
 
 def gluformer_features(timestamps, cgm, pred_len=12):
-    """Per-step model inputs, [..., T, 11] float32.
-
-    Columns: CGM in mg/dL, the 5 time features of the step, and the 5 time
-    features of the step `pred_len` ahead. The last gives the decoder the
-    forecast timestamps without the window ever holding future glucose.
-    """
+    """[..., T, 11] float32: CGM, then the time features of each step and of
+    the step `pred_len` ahead, so no window ever holds future glucose."""
     ts = np.asarray(timestamps)
     if ts.dtype.kind != 'M':  # the benchmark passes nanoseconds as numbers
         ts = ts.astype(np.int64)
@@ -108,7 +92,7 @@ class TemporalEmbedding(nn.Module):
         self.embed = nn.Linear(num_features, d_model)
 
     def forward(self, x):
-        return self.embed(x.float())
+        return self.embed(x)
 
 
 class SubjectEmbedding(nn.Module):
@@ -117,7 +101,7 @@ class SubjectEmbedding(nn.Module):
         self.id_embedding = nn.Linear(1, d_model)
 
     def forward(self, x):
-        return self.id_embedding(x.float().unsqueeze(1))
+        return self.id_embedding(x.unsqueeze(1))
 
 
 class DataEmbedding(nn.Module):
@@ -137,14 +121,14 @@ class DataEmbedding(nn.Module):
 
 
 class MultiheadAttention(nn.Module):
-    def __init__(self, d_model, n_heads, d_keys, mask_flag, r_att_drop=0.1):
+    def __init__(self, d_model, n_heads, mask_flag, r_drop):
         super().__init__()
-        self.h, self.d, self.mask_flag = n_heads, d_keys, mask_flag
+        self.h, self.d, self.mask_flag = n_heads, d_model // n_heads, mask_flag
         self.proj_q = nn.Linear(d_model, self.h * self.d)
         self.proj_k = nn.Linear(d_model, self.h * self.d)
         self.proj_v = nn.Linear(d_model, self.h * self.d)
         self.proj_out = nn.Linear(self.h * self.d, d_model)
-        self.dropout = nn.Dropout(r_att_drop)
+        self.dropout = nn.Dropout(r_drop)
 
     def forward(self, q, k, v):
         b, n_q, h, d = q.size(0), q.size(1), self.h, self.d
@@ -167,18 +151,17 @@ class ConvLayer(nn.Module):
         self.downConv = nn.Conv1d(d_model, d_model, kernel_size=3, padding=1,
                                   padding_mode='circular')
         self.norm = nn.BatchNorm1d(d_model)
-        self.activ = nn.ELU()
         self.maxPool = nn.MaxPool1d(kernel_size=3, stride=2, padding=1)
 
     def forward(self, x):
-        x = self.activ(self.norm(self.downConv(x.transpose(-1, 1))))
+        x = F.elu(self.norm(self.downConv(x.transpose(-1, 1))))
         return self.maxPool(x).transpose(-1, 1)
 
 
 class EncoderLayer(nn.Module):
-    def __init__(self, att, d_model, d_fcn, r_drop, activ='relu'):
+    def __init__(self, d_model, n_heads, d_fcn, r_drop, activ):
         super().__init__()
-        self.att = att
+        self.att = MultiheadAttention(d_model, n_heads, False, r_drop)
         self.conv1 = nn.Conv1d(d_model, d_fcn, kernel_size=1)
         self.conv2 = nn.Conv1d(d_fcn, d_model, kernel_size=1)
         self.norm1 = nn.LayerNorm(d_model)
@@ -194,31 +177,25 @@ class EncoderLayer(nn.Module):
 
 
 class Encoder(nn.Module):
-    def __init__(self, enc_layers, conv_layers=None, norm_layer=None):
+    def __init__(self, enc_layers, conv_layers, d_model):
         super().__init__()
         self.enc_layers = nn.ModuleList(enc_layers)
-        self.conv_layers = (nn.ModuleList(conv_layers)
-                            if conv_layers is not None else None)
-        self.norm = norm_layer
+        self.conv_layers = nn.ModuleList(conv_layers)
+        self.norm = nn.LayerNorm(d_model)
 
     def forward(self, x):
-        if self.conv_layers is not None:
-            for enc_layer, conv_layer in zip(self.enc_layers,
-                                             self.conv_layers):
-                x = conv_layer(enc_layer(x))
-            x = self.enc_layers[-1](x)
-        else:
-            for enc_layer in self.enc_layers:
-                x = enc_layer(x)
-        return self.norm(x) if self.norm is not None else x
+        for i, enc_layer in enumerate(self.enc_layers):
+            x = enc_layer(x)
+            if i < len(self.conv_layers):
+                x = self.conv_layers[i](x)
+        return self.norm(x)
 
 
 class DecoderLayer(nn.Module):
-    def __init__(self, self_att, cross_att, d_model, d_fcn, r_drop,
-                 activ='relu'):
+    def __init__(self, d_model, n_heads, d_fcn, r_drop, activ):
         super().__init__()
-        self.self_att = self_att
-        self.cross_att = cross_att
+        self.self_att = MultiheadAttention(d_model, n_heads, True, r_drop)
+        self.cross_att = MultiheadAttention(d_model, n_heads, False, r_drop)
         self.conv1 = nn.Conv1d(d_model, d_fcn, kernel_size=1)
         self.conv2 = nn.Conv1d(d_fcn, d_model, kernel_size=1)
         self.norm1 = nn.LayerNorm(d_model)
@@ -236,15 +213,15 @@ class DecoderLayer(nn.Module):
 
 
 class Decoder(nn.Module):
-    def __init__(self, layers, norm_layer=None):
+    def __init__(self, layers, d_model):
         super().__init__()
         self.layers = nn.ModuleList(layers)
-        self.norm = norm_layer
+        self.norm = nn.LayerNorm(d_model)
 
     def forward(self, x_dec, x_enc):
         for layer in self.layers:
             x_dec = layer(x_dec, x_enc)
-        return self.norm(x_dec) if self.norm is not None else x_dec
+        return self.norm(x_dec)
 
 
 class Variance(nn.Module):
@@ -252,41 +229,27 @@ class Variance(nn.Module):
         super().__init__()
         self.proj1 = nn.Linear(d_model, 1)
         self.dropout = nn.Dropout(r_drop)
-        self.activ1 = nn.ReLU()
         self.proj2 = nn.Linear(len_seq + 1, 1)  # + 1 for the subject token
-        self.activ2 = nn.Tanh()
 
     def forward(self, x):
-        x = self.dropout(self.activ1(self.proj1(x)))
-        return 10 * self.activ2(self.proj2(x.transpose(-1, 1)))
+        x = self.dropout(F.relu(self.proj1(x)))
+        return 10 * torch.tanh(self.proj2(x.transpose(-1, 1)))
 
 
 class GluformerNet(nn.Module):
-    """The Gluformer encoder-decoder, on normalised glucose."""
-
-    def __init__(self, d_model, n_heads, d_fcn, r_drop, activ,
-                 num_enc_layers, num_dec_layers, distil, len_seq, len_pred,
-                 num_features=5):
+    def __init__(self, d_model, n_heads, d_fcn, r_drop, activ, num_enc_layers,
+                 num_dec_layers, distil, len_seq, len_pred, num_features=5):
         super().__init__()
         self.len_pred = len_pred
-
-        def attention(mask_flag):
-            return MultiheadAttention(d_model, n_heads, d_model // n_heads,
-                                      mask_flag, r_drop)
-
+        layer = (d_model, n_heads, d_fcn, r_drop, activ)
         self.enc_embedding = DataEmbedding(d_model, r_drop, num_features)
         self.dec_embedding = DataEmbedding(d_model, r_drop, num_features)
         self.encoder = Encoder(
-            [EncoderLayer(attention(False), d_model, d_fcn, r_drop, activ)
-             for _ in range(num_enc_layers)],
-            ([ConvLayer(d_model) for _ in range(num_enc_layers - 1)]
-             if distil else None),
-            norm_layer=nn.LayerNorm(d_model))
+            [EncoderLayer(*layer) for _ in range(num_enc_layers)],
+            [ConvLayer(d_model) for _ in range(distil * (num_enc_layers - 1))],
+            d_model)
         self.decoder = Decoder(
-            [DecoderLayer(attention(True), attention(False), d_model, d_fcn,
-                          r_drop, activ)
-             for _ in range(num_dec_layers)],
-            norm_layer=nn.LayerNorm(d_model))
+            [DecoderLayer(*layer) for _ in range(num_dec_layers)], d_model)
         self.projection = nn.Linear(d_model, 1)
         self.var = Variance(d_model, r_drop, len_seq)
 
@@ -300,26 +263,23 @@ class GluformerNet(nn.Module):
 
 
 class GluformerModel(nn.Module):
-    """GluformerNet on windows of `gluformer_features`, for training.
+    """GluformerNet on `gluformer_features` windows, with subject ID 0 as in
+    the benchmark. Returns normalised glucose and the log variance."""
 
-    Returns the forecast in normalised glucose and the log variance. The
-    subject ID is fixed at 0, matching how the benchmark calls the Hub model.
-    """
-
-    def __init__(self, len_seq=180, len_pred=12, **hparams):
+    def __init__(self, len_seq=180, len_pred=12, len_label=60, **hparams):
         super().__init__()
-        self.len_pred = len_pred
+        self.len_pred, self.len_label = len_pred, len_label
         self.model = GluformerNet(len_seq=len_seq, len_pred=len_pred,
                                   **hparams)
 
     def forward(self, x):
-        cgm = normalize_glucose(x[..., :1])
-        mark, mark_ahead = x[..., 1:6], x[:, -self.len_pred:, 6:]
-        x_dec = torch.cat([cgm[:, -LEN_LABEL:],
+        cgm, mark = normalize_glucose(x[..., :1]), x[..., 1:6]
+        x_dec = torch.cat([cgm[:, -self.len_label:],
                            torch.zeros_like(cgm[:, :self.len_pred])], dim=1)
-        mark_dec = torch.cat([mark[:, -LEN_LABEL:], mark_ahead], dim=1)
-        x_id = x.new_zeros(x.size(0))
-        pred, log_var = self.model(x_id, cgm, mark, x_dec, mark_dec)
+        mark_dec = torch.cat([mark[:, -self.len_label:],
+                              x[:, -self.len_pred:, 6:]], dim=1)
+        pred, log_var = self.model(
+            x.new_zeros(x.size(0)), cgm, mark, x_dec, mark_dec)
         return pred.squeeze(-1), log_var.reshape(-1)
 
     def loss(self, output, target):
@@ -336,9 +296,7 @@ class GluformerLocal:
     def __init__(self, checkpoint_path, device='cpu'):
         ckpt = torch.load(checkpoint_path, map_location=device,
                           weights_only=True)
-        self.model = GluformerModel(len_seq=ckpt['seq_len'],
-                                    len_pred=ckpt['pred_len'],
-                                    **ckpt['gluformer_hparams'])
+        self.model = GluformerModel(**ckpt['gluformer_hparams'])
         self.model.load_state_dict(ckpt['model_state_dict'])
         self.model.to(device).eval()
         self.device = device
@@ -347,4 +305,4 @@ class GluformerLocal:
         x = torch.from_numpy(gluformer_features(timestamps, cgm))
         with torch.no_grad():
             pred, _ = self.model(x.to(self.device))
-        return unnormalize_glucose(pred).cpu().numpy()
+        return ((pred + 5) / 10 * (402 - 38) + 38).cpu().numpy()

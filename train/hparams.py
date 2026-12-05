@@ -51,7 +51,6 @@ class GluForecastHParams:
 
 @dataclass
 class GluformerHParams:
-    """Defaults match the Gluformer model on the Hugging Face Hub."""
     d_model: int = 512
     n_heads: int = 12
     d_fcn: int = 2048
