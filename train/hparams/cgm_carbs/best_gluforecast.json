@@ -1,0 +1,18 @@
+{
+  "model_type": "gluforecast",
+  "train": {
+    "lr": 0.0018467101851073198,
+    "batch_size": 1024,
+    "weight_decay": 4.87231197228714e-05,
+    "max_epochs": 40,
+    "patience": 5,
+    "grad_clip": 1.0
+  },
+  "gluforecast": {
+    "d_model": 128,
+    "n_heads": 4,
+    "n_layers": 4,
+    "max_len": 180,
+    "dropout": 0.1
+  }
+}

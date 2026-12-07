@@ -1,7 +1,7 @@
 # MetaboNet Benchmark
 
-Code for reproducing MetaboNet paper benchmarks and training the local LSTM,
-UniTS, and GluForecast baselines.
+Code for reproducing MetaboNet paper benchmarks and training the LSTM, UniTS,
+GluForecast, and Gluformer baselines.
 
 ## Setup
 
@@ -32,7 +32,25 @@ This writes `data/metabonet_test.parquet`.
 python benchmark.py --model lstm,units,gluforecast --batch_size 16 --device cuda
 ```
 
-Tabular Ridge and LightGBM baselines load from the Hugging Face Hub ([Ridge](https://huggingface.co/anonymous-4FAD/Ridge), [LightGBM](https://huggingface.co/anonymous-4FAD/LightGBM)); use e.g. `--model ridge,ridge-cgm,lightgbm-insulin` (`ridge` / `lightgbm` alone selects the `all` ablation).
+Model names accepted by `--model`:
+
+| Names | Weights |
+| --- | --- |
+| `zoh`, `le` | Baselines without weights (zero-order hold, linear extrapolation) |
+| `lstm-*`, `units-*`, `gluforecast-*` with `cgm`, `cgm-insulin`, `cgm-carbs`, `cgm-insulin-carbs` | `checkpoints/` in this repository |
+| `gluformer`, `gluformer-tiny` | Hugging Face Hub ([Gluformer](https://huggingface.co/anonymous-4FAD/Gluformer), [Gluformer-tiny](https://huggingface.co/anonymous-4FAD/Gluformer-tiny)) |
+| `gluformer-cgm` | `checkpoints/gluformer_cgm.pth`, if you trained one locally |
+| `ridge-cgm`, `ridge-insulin`, `ridge-carbs`, `ridge-all` (also `ridge`) | Hub ([Ridge](https://huggingface.co/anonymous-4FAD/Ridge)) |
+| `lightgbm-insulin` (also `lightgbm`), `lightgbm-carbs` | Hub ([LightGBM](https://huggingface.co/anonymous-4FAD/LightGBM)) |
+
+The checkpoints and the Gluformer Hub weights were trained on the train split
+preprocessed with this repository, using the hyperparameters in
+[train/hparams](train/hparams). The Ridge and LightGBM Hub weights predate the
+preprocessing fixes of December 2026.
+
+On macOS, LightGBM and PyTorch cannot run in the same process. Benchmark
+LightGBM on its own with `METABONET_PRELOAD_LIGHTGBM=1 python benchmark.py
+--model lightgbm-insulin,lightgbm-carbs`.
 
 The local model names `lstm`, `units`, and `gluforecast` use the fully featured
 `*-cgm-insulin-carbs` checkpoints in `checkpoints/`.
@@ -56,6 +74,15 @@ python calculate_metrics_with_ci.py \
 ```
 
 Use `--skip_dts` to omit DTS error-grid confidence intervals.
+
+## Tests
+
+```bash
+pytest
+```
+
+The tests run preprocessing and Gluformer training end to end on small
+synthetic data; they need no MetaboNet download.
 
 ## Training workflow
 

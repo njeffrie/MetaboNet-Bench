@@ -11,9 +11,18 @@ See https://github.com/dmlc/xgboost/issues/1715 and lightgbm's macOS notes.
 # Absolute import works fine even from this module: Python resolves ``lightgbm``
 # via ``sys.modules`` (first against ``models.lightgbm``, then against the
 # top-level ``lightgbm`` package on sys.path).
-import lightgbm  # noqa: F401
+import sys
 
-from typing import Optional
+if (sys.platform == 'darwin' and 'torch' in sys.modules
+        and 'lightgbm' not in sys.modules):
+    # models/models.py skipped the pre-import: the opt-in is not set.
+    raise ImportError(
+        'On macOS, benchmark LightGBM with METABONET_PRELOAD_LIGHTGBM=1 and '
+        'no torch model in the same run; otherwise the process segfaults.')
+
+import lightgbm  # noqa: F401,E402
+
+from typing import Optional  # noqa: E402
 
 from transformers import AutoConfig, AutoModel
 

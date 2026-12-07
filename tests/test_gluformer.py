@@ -1,5 +1,4 @@
 """End-to-end test: train Gluformer on a tiny parquet, then benchmark it."""
-import contextlib
 import json
 import subprocess
 import sys
@@ -14,7 +13,7 @@ from models.gluformer import gluformer_features  # noqa: E402
 from models.models import get_model  # noqa: E402
 
 
-def test_train_then_predict(tmp_path):
+def test_train_then_predict(tmp_path, monkeypatch):
     ts = pd.date_range('2020-12-31 23:30', periods=400, freq='5min')
     pd.concat([pd.DataFrame({
         'PtID': f'p{i}', 'SequenceID': i, 'DatasetName': 'S', 'DataDtTm': ts,
@@ -31,8 +30,8 @@ def test_train_then_predict(tmp_path):
          '--hparams_json', 'hparams.json', '--epochs', '2'],
         cwd=tmp_path, check=True)
 
-    with contextlib.chdir(tmp_path):
-        runner = get_model('gluformer-cgm')
+    monkeypatch.chdir(tmp_path)  # checkpoints/ is resolved from the cwd
+    runner = get_model('gluformer-cgm')
     ns = ts[:180].as_unit('ns').values.astype(np.int64).astype(float)
     cgm = 140 + 40 * np.sin(np.arange(180) / 20)
     pred = runner.predict(np.stack([ns] * 3), np.stack([cgm] * 3), None, None)
