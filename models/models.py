@@ -1,11 +1,17 @@
-# Pre-import lightgbm before anything that drags in torch so the Ridge/LightGBM
-# Hub paths work on macOS (libomp clashes with torch's OpenMP otherwise; see
-# models/lightgbm.py). The import is optional — if lightgbm isn't installed,
-# the LightGBM Hub model just won't be usable.
-try:
-    import lightgbm  # noqa: F401
-except ImportError:
-    pass
+import os
+import sys
+
+# LightGBM must be imported before torch (see models/lightgbm.py). On macOS
+# the two ship separate OpenMP runtimes and having both loaded segfaults torch
+# inference, so there the pre-import is opt-in: set METABONET_PRELOAD_LIGHTGBM=1
+# to benchmark LightGBM, in a process that runs no torch model. The import is
+# optional — without lightgbm installed only the LightGBM model is unusable.
+if (sys.platform != 'darwin'
+        or os.environ.get('METABONET_PRELOAD_LIGHTGBM') == '1'):
+    try:
+        import lightgbm  # noqa: F401
+    except ImportError:
+        pass
 
 from models.gluformer import Gluformer, GluformerLocal
 from models.zoh import ZeroOrderHold

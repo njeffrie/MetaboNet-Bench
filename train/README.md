@@ -1,6 +1,6 @@
 # Training (feature ablation)
 
-Scripts for Optuna search and training LSTM, UniTS, and GluForecast on MetaboNet with different input feature sets.
+Scripts for Optuna search and training LSTM, UniTS, GluForecast, and Gluformer on MetaboNet with different input feature sets.
 
 ## Prerequisites
 
@@ -18,36 +18,61 @@ python data/preprocess.py --path_to_dataset data/metabonet_public_train.parquet
 
 This writes `data/metabonet_train.parquet`.
 
-3. Optuna hyperparameter search:
+3. Train. To reproduce the published weights, use the hyperparameters in
+   [hparams](hparams) (one JSON per model and feature set). `--epochs` is the
+   epoch limit; training stops early after 5 epochs without improvement.
+
+```bash
+# LSTM and UniTS, all four feature sets -> checkpoints/<model>_<features>.pth
+python -m train.train --data_path data/metabonet_train.parquet \
+  --optuna_dir train/hparams --models lstm,units --epochs 20 \
+  --device cuda --tf32
+
+# GluForecast, all four feature sets
+python -m train.train --data_path data/metabonet_train.parquet \
+  --optuna_dir train/hparams --models gluforecast --epochs 40 \
+  --device cuda --tf32
+
+# Gluformer (CGM only) -> checkpoints/gluformer_cgm.pth
+python -m train.train --data_path data/metabonet_train.parquet \
+  --optuna_dir train/hparams --models gluformer --feature_sets cgm \
+  --epochs 50 --device cuda --amp --tf32
+
+# Gluformer-tiny: same output path, so move the base checkpoint first
+python -m train.train --data_path data/metabonet_train.parquet \
+  --hparams_json train/hparams/gluformer_tiny.json --models gluformer \
+  --feature_sets cgm --epochs 50 --device cuda --amp --tf32
+```
+
+On one H200 GPU these took about 1.5 hours (LSTM), 3 hours (UniTS), 6 hours
+(GluForecast), 4.5 hours (Gluformer) and 1 hour (Gluformer-tiny). Loading the
+train split needs about 30 GB of memory.
+
+4. Optionally, search hyperparameters yourself instead (LSTM, UniTS and
+   GluForecast only), then train from the search output:
 
 ```bash
 python -m train.optuna_search \
-  --data_path data/metabonet_train.parquet \
-  --device cuda
+  --data_path data/metabonet_train.parquet --device cuda
+python -m train.train --data_path data/metabonet_train.parquet \
+  --optuna_dir train/optuna --epochs 20 --device cuda
 ```
 
-4. Train from Optuna outputs:
+## Using the trained weights
 
-```bash
-python -m train.train \
-  --data_path data/metabonet_train.parquet \
-  --optuna_dir train/optuna \
-  --device cuda
+`benchmark.py` loads LSTM, UniTS and GluForecast from `checkpoints/`, and a
+locally trained Gluformer as `--model gluformer-cgm`.
+
+Gluformer uses its own likelihood loss, so its training losses are not
+comparable with the other models' MSE. Its checkpoints use the Hub model's
+parameter names; to publish one, save its weights as the Hub repository's
+`model.safetensors`:
+
+```python
+import torch
+from safetensors.torch import save_file
+
+ckpt = torch.load('checkpoints/gluformer_cgm.pth', weights_only=True)
+save_file(ckpt['model_state_dict'], 'model.safetensors',
+          metadata={'format': 'pt'})
 ```
-
-Optional flags (CUDA): `--amp --tf32` on both commands.
-
-Gluformer trains with the same script (`--models gluformer --feature_sets cgm`;
-no Optuna search) and writes `checkpoints/gluformer_cgm.pth`, which the
-benchmark loads as `--model gluformer-cgm`. It uses its own likelihood loss, so
-its losses are not comparable with the other models' MSE.
-
-Checkpoints are written under `checkpoints/` at the repo root (layout may include a nested `checkpoints/` directory depending on your setup). The benchmark loads ablation weights from `checkpoints/` via [models/models.py](../models/models.py).
-
-## Convenience script
-
-```bash
-./train/run_budget_96h.sh
-```
-
-Override paths and device via environment variables documented in that script.

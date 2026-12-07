@@ -1,0 +1,16 @@
+{
+  "model_type": "lstm",
+  "train": {
+    "lr": 0.0019520202429965212,
+    "batch_size": 1024,
+    "weight_decay": 1.0942129842501232e-05,
+    "max_epochs": 20,
+    "patience": 5,
+    "grad_clip": 1.0
+  },
+  "lstm": {
+    "hidden_dim": 128,
+    "num_layers": 2,
+    "dropout": 0.1
+  }
+}

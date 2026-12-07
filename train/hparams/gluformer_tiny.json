@@ -1,0 +1,21 @@
+{
+  "model_type": "gluformer",
+  "train": {
+    "lr": 0.0002,
+    "batch_size": 1024,
+    "weight_decay": 0.0001,
+    "max_epochs": 50,
+    "patience": 5,
+    "grad_clip": 1.0
+  },
+  "gluformer": {
+    "d_model": 64,
+    "n_heads": 12,
+    "d_fcn": 256,
+    "r_drop": 0.1,
+    "activ": "relu",
+    "num_enc_layers": 4,
+    "num_dec_layers": 4,
+    "distil": true
+  }
+}

@@ -461,7 +461,7 @@ def load_hparams_for_run(
 @click.option('--device', type=str, default='cpu',
               help='Device to train on (cpu, cuda, mps)')
 @click.option('--epochs', type=int, default=50,
-              help='Max epochs (used when not loading Optuna hparams)')
+              help='Max epochs; overrides max_epochs in any hparams JSON')
 @click.option('--batch_size', type=int, default=64)
 @click.option('--lr', type=float, default=1e-3)
 @click.option('--patience', type=int, default=5)
