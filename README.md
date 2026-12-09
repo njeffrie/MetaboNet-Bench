@@ -41,18 +41,14 @@ Model names accepted by `--model`:
 | `gluformer`, `gluformer-tiny` | Hugging Face Hub ([Gluformer](https://huggingface.co/anonymous-4FAD/Gluformer), [Gluformer-tiny](https://huggingface.co/anonymous-4FAD/Gluformer-tiny)) |
 | `gluformer-cgm` | `checkpoints/gluformer_cgm.pth`, if you trained one locally |
 | `ridge-cgm`, `ridge-insulin`, `ridge-carbs`, `ridge-all` (also `ridge`) | [hub/ridge](hub/ridge) in this repository |
-| `lightgbm-insulin` (also `lightgbm`), `lightgbm-carbs` | Hub ([LightGBM](https://huggingface.co/anonymous-4FAD/LightGBM)) |
+| `lightgbm-cgm`, `lightgbm-insulin`, `lightgbm-carbs`, `lightgbm-all` (also `lightgbm`) | Hub ([LightGBM](https://huggingface.co/njeffrie/LightGBMGlucosePrediction)) |
 
-The checkpoints, the Ridge weights and the Gluformer Hub weights were trained
-on the train split preprocessed with this repository, using the
-hyperparameters in [train/hparams](train/hparams). The LightGBM Hub weights
-predate the preprocessing fixes of December 2026; retrained boosters are too
-large for git and are produced by `train/train_tabular.py`
-(see [train/README.md](train/README.md)).
+All of these weights were trained on the train split preprocessed with this
+repository, using the hyperparameters in [train/hparams](train/hparams).
 
 On macOS, LightGBM and PyTorch cannot run in the same process. Benchmark
 LightGBM on its own with `METABONET_PRELOAD_LIGHTGBM=1 python benchmark.py
---model lightgbm-insulin,lightgbm-carbs`.
+--model lightgbm-cgm,lightgbm-insulin,lightgbm-carbs,lightgbm-all`.
 
 The local model names `lstm`, `units`, and `gluforecast` use the fully featured
 `*-cgm-insulin-carbs` checkpoints in `checkpoints/`.
@@ -105,12 +101,12 @@ The Ridge and LightGBM baselines are trained with [train/train_tabular.py](train
 python benchmark.py --model ridge,ridge-cgm,lightgbm-insulin --batch_size 16 --device cpu
 ```
 
-Bare `ridge` selects the `all` ablation; bare `lightgbm` selects the Hub repo's default. To stage the Hub repos locally before pushing:
+Bare `ridge` and bare `lightgbm` select the `all` ablation. To stage the Hub repos locally before pushing:
 
 ```bash
 python scripts/build_other_models_hub.py        # writes hub/ridge and hub/lightgbm
 bash hub/ridge/push.sh                          # uploads to anonymous-4FAD/Ridge
-bash hub/lightgbm/push.sh                       # uploads to anonymous-4FAD/LightGBM
+bash hub/lightgbm/push.sh                       # uploads to njeffrie/LightGBMGlucosePrediction
 ```
 
 See [hub/README.md](hub/README.md) for details.
