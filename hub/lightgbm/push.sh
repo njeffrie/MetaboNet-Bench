@@ -3,7 +3,7 @@
 # Run from anywhere; the script resolves its own location.
 #
 # Override the destination repo via the REPO env var (default:
-# anonymous-4FAD/LightGBM). Extra args are forwarded to ``huggingface-cli upload``.
+# njeffrie/LightGBMGlucosePrediction). Extra args are forwarded to ``huggingface-cli upload``.
 #
 # Requires:
 #   - huggingface-cli installed (it ships with huggingface_hub).
@@ -12,7 +12,7 @@
 set -euo pipefail
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-REPO="${REPO:-anonymous-4FAD/LightGBM}"
+REPO="${REPO:-njeffrie/LightGBMGlucosePrediction}"
 
 echo "Uploading ${HERE} -> ${REPO}"
 huggingface-cli upload "$REPO" "$HERE" . --repo-type model "$@"

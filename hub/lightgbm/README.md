@@ -36,10 +36,10 @@ feature ablations, each with 12 boosters (one per 5-minute horizon up to
 from transformers import AutoConfig, AutoModel
 
 cfg = AutoConfig.from_pretrained(
-    "anonymous-4FAD/LightGBM", trust_remote_code=True, ablation="cgm"
+    "njeffrie/LightGBMGlucosePrediction", trust_remote_code=True, ablation="cgm"
 )
 model = AutoModel.from_pretrained(
-    "anonymous-4FAD/LightGBM", trust_remote_code=True, config=cfg
+    "njeffrie/LightGBMGlucosePrediction", trust_remote_code=True, config=cfg
 )
 
 # Inputs match the MetaboNet benchmark.py contract:
@@ -68,7 +68,7 @@ schema, same column order).
 ## Provenance
 
 Trained via
-[`other_models/results/train_lightgbm.py`](https://github.com/njeffrie/MetaboNet-Bench/blob/main/other_models/results/train_lightgbm.py)
+[`train/train_tabular.py`](https://github.com/njeffrie/MetaboNet-Bench/blob/main/train/train_tabular.py)
 on the public MetaboNet train split. The Hub repo is staged by
 [`scripts/build_other_models_hub.py`](https://github.com/njeffrie/MetaboNet-Bench/blob/main/scripts/build_other_models_hub.py)
 which copies the booster text files verbatim and writes `config.json`.

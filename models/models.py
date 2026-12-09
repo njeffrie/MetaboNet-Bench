@@ -26,7 +26,7 @@ HF_HUB_RIDGE = 'anonymous-4FAD/Ridge'
 # Ridge weights are small enough to live in this repository.
 RIDGE_DIR = os.path.join(os.path.dirname(os.path.dirname(__file__)), 'hub',
                          'ridge')
-HF_HUB_LIGHTGBM = 'anonymous-4FAD/LightGBM'
+HF_HUB_LIGHTGBM = 'njeffrie/LightGBMGlucosePrediction'
 
 _ABLATION_MODELS = {
     'lstm-cgm':               ('lstm', 'cgm'),
@@ -73,7 +73,7 @@ def get_model(name, device='cpu'):
         # Bare ``lightgbm`` uses the repo default ablation from config.json.
         ablation = None if name == 'lightgbm' else _split_ablation(name, 'lightgbm')
         return LightGBMRunner(
-            huggingface_model_name='anonymous-4FAD/LightGBM',
+            huggingface_model_name='njeffrie/LightGBMGlucosePrediction',
             ablation=ablation,
             device=device,
         )
