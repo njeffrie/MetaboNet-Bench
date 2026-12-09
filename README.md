@@ -41,7 +41,7 @@ Model names accepted by `--model`:
 | `gluformer`, `gluformer-tiny` | Hugging Face Hub ([Gluformer](https://huggingface.co/anonymous-4FAD/Gluformer), [Gluformer-tiny](https://huggingface.co/anonymous-4FAD/Gluformer-tiny)) |
 | `gluformer-cgm` | `checkpoints/gluformer_cgm.pth`, if you trained one locally |
 | `ridge-cgm`, `ridge-insulin`, `ridge-carbs`, `ridge-all` (also `ridge`) | [hub/ridge](hub/ridge) in this repository |
-| `lightgbm-cgm`, `lightgbm-insulin`, `lightgbm-carbs`, `lightgbm-all` (also `lightgbm`) | Hub ([LightGBM](https://huggingface.co/njeffrie/LightGBMGlucosePrediction)) |
+| `lightgbm-cgm`, `lightgbm-insulin`, `lightgbm-carbs`, `lightgbm-all` (also `lightgbm`) | Hub ([LightGBM](https://huggingface.co/anonymous-4FAD/LightGBMGlucosePrediction)) |
 
 All of these weights were trained on the train split preprocessed with this
 repository, using the hyperparameters in [train/hparams](train/hparams).
@@ -106,7 +106,7 @@ Bare `ridge` and bare `lightgbm` select the `all` ablation. To stage the Hub rep
 ```bash
 python scripts/build_other_models_hub.py        # writes hub/ridge and hub/lightgbm
 bash hub/ridge/push.sh                          # uploads to anonymous-4FAD/Ridge
-bash hub/lightgbm/push.sh                       # uploads to njeffrie/LightGBMGlucosePrediction
+bash hub/lightgbm/push.sh                       # uploads to anonymous-4FAD/LightGBMGlucosePrediction
 ```
 
 See [hub/README.md](hub/README.md) for details.

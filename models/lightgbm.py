@@ -31,7 +31,8 @@ class LightGBM:
 
     def __init__(
         self,
-        huggingface_model_name: str = 'njeffrie/LightGBMGlucosePrediction',
+        huggingface_model_name: str = (
+            'anonymous-4FAD/LightGBMGlucosePrediction'),
         ablation: Optional[str] = None,
         device: str = 'cpu',
     ):

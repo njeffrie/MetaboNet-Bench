@@ -8,7 +8,7 @@ load time, mirroring the [Gluformer Hub layout](https://huggingface.co/anonymous
 | Directory       | Target repo                            | Weight format                                                |
 |-----------------|----------------------------------------|--------------------------------------------------------------|
 | `hub/ridge/`    | `anonymous-4FAD/Ridge`                 | `model_<ablation>.safetensors` (one per ablation)            |
-| `hub/lightgbm/` | `njeffrie/LightGBMGlucosePrediction`              | `boosters/<ablation>/horizon_<NN>.txt` (12 boosters/ablation)|
+| `hub/lightgbm/` | `anonymous-4FAD/LightGBMGlucosePrediction`              | `boosters/<ablation>/horizon_<NN>.txt` (12 boosters/ablation)|
 
 LightGBM boosters can't be expressed as tensors, so they are stored as the
 text dumps produced by `Booster.save_model()`. Ridge weights, scaler stats,
@@ -42,7 +42,7 @@ git alongside the generated artifacts.
 ```bash
 huggingface-cli login                         # only once per machine
 bash hub/ridge/push.sh                        # -> anonymous-4FAD/Ridge
-bash hub/lightgbm/push.sh                     # -> njeffrie/LightGBMGlucosePrediction
+bash hub/lightgbm/push.sh                     # -> anonymous-4FAD/LightGBMGlucosePrediction
 ```
 
 Each `push.sh` is a thin wrapper around `huggingface-cli upload`.
