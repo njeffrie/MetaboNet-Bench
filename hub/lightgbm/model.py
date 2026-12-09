@@ -10,9 +10,9 @@ Usage::
 
     from transformers import AutoConfig, AutoModel
     cfg = AutoConfig.from_pretrained(
-        "njeffrie/LightGBMGlucosePrediction", trust_remote_code=True, ablation="cgm")
+        "anonymous-4FAD/LightGBMGlucosePrediction", trust_remote_code=True, ablation="cgm")
     model = AutoModel.from_pretrained(
-        "njeffrie/LightGBMGlucosePrediction", trust_remote_code=True, config=cfg)
+        "anonymous-4FAD/LightGBMGlucosePrediction", trust_remote_code=True, config=cfg)
     preds = model.predict(timestamps_ns, cgm, insulin, carbs)  # (B, 12)
 """
 

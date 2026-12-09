@@ -36,10 +36,10 @@ feature ablations, each with 12 boosters (one per 5-minute horizon up to
 from transformers import AutoConfig, AutoModel
 
 cfg = AutoConfig.from_pretrained(
-    "njeffrie/LightGBMGlucosePrediction", trust_remote_code=True, ablation="cgm"
+    "anonymous-4FAD/LightGBMGlucosePrediction", trust_remote_code=True, ablation="cgm"
 )
 model = AutoModel.from_pretrained(
-    "njeffrie/LightGBMGlucosePrediction", trust_remote_code=True, config=cfg
+    "anonymous-4FAD/LightGBMGlucosePrediction", trust_remote_code=True, config=cfg
 )
 
 # Inputs match the MetaboNet benchmark.py contract:
