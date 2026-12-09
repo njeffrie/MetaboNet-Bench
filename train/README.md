@@ -58,6 +58,25 @@ python -m train.train --data_path data/metabonet_train.parquet \
   --optuna_dir train/optuna --epochs 20 --device cuda
 ```
 
+## Ridge and LightGBM
+
+These tabular baselines use the last 24 readings of each window. They train
+on CPU with the published hyperparameters in
+[hparams/tabular.json](hparams/tabular.json):
+
+```bash
+python train/train_tabular.py ridge data/metabonet_train.parquet other_models/results
+for v in cgm insulin carbs all; do
+  python train/train_tabular.py lightgbm data/metabonet_train.parquet other_models/results $v
+done
+python scripts/build_other_models_hub.py   # -> hub/ridge, hub/lightgbm
+```
+
+Ridge takes a few minutes; each LightGBM variant took 11 to 34 minutes on 16
+cores. `hub/ridge` is committed and is what the benchmark loads;
+`hub/lightgbm/boosters` (about 480 MB) is not, and is uploaded to the Hub with
+`hub/lightgbm/push.sh`.
+
 ## Using the trained weights
 
 `benchmark.py` loads LSTM, UniTS and GluForecast from `checkpoints/`, and a

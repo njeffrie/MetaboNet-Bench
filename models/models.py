@@ -23,6 +23,9 @@ from models.gluforecast import GluForecast
 ABLATION_CKPT_DIR = 'checkpoints'
 
 HF_HUB_RIDGE = 'anonymous-4FAD/Ridge'
+# Ridge weights are small enough to live in this repository.
+RIDGE_DIR = os.path.join(os.path.dirname(os.path.dirname(__file__)), 'hub',
+                         'ridge')
 HF_HUB_LIGHTGBM = 'anonymous-4FAD/LightGBM'
 
 _ABLATION_MODELS = {
@@ -61,7 +64,7 @@ def get_model(name, device='cpu'):
     elif name == 'ridge' or name.startswith('ridge-'):
         from models.ridge import Ridge as RidgeRunner
         return RidgeRunner(
-            huggingface_model_name='anonymous-4FAD/Ridge',
+            huggingface_model_name=RIDGE_DIR,
             ablation=_split_ablation(name, 'ridge'),
             device=device,
         )

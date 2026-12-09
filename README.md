@@ -40,13 +40,15 @@ Model names accepted by `--model`:
 | `lstm-*`, `units-*`, `gluforecast-*` with `cgm`, `cgm-insulin`, `cgm-carbs`, `cgm-insulin-carbs` | `checkpoints/` in this repository |
 | `gluformer`, `gluformer-tiny` | Hugging Face Hub ([Gluformer](https://huggingface.co/anonymous-4FAD/Gluformer), [Gluformer-tiny](https://huggingface.co/anonymous-4FAD/Gluformer-tiny)) |
 | `gluformer-cgm` | `checkpoints/gluformer_cgm.pth`, if you trained one locally |
-| `ridge-cgm`, `ridge-insulin`, `ridge-carbs`, `ridge-all` (also `ridge`) | Hub ([Ridge](https://huggingface.co/anonymous-4FAD/Ridge)) |
+| `ridge-cgm`, `ridge-insulin`, `ridge-carbs`, `ridge-all` (also `ridge`) | [hub/ridge](hub/ridge) in this repository |
 | `lightgbm-insulin` (also `lightgbm`), `lightgbm-carbs` | Hub ([LightGBM](https://huggingface.co/anonymous-4FAD/LightGBM)) |
 
-The checkpoints and the Gluformer Hub weights were trained on the train split
-preprocessed with this repository, using the hyperparameters in
-[train/hparams](train/hparams). The Ridge and LightGBM Hub weights predate the
-preprocessing fixes of December 2026.
+The checkpoints, the Ridge weights and the Gluformer Hub weights were trained
+on the train split preprocessed with this repository, using the
+hyperparameters in [train/hparams](train/hparams). The LightGBM Hub weights
+predate the preprocessing fixes of December 2026; retrained boosters are too
+large for git and are produced by `train/train_tabular.py`
+(see [train/README.md](train/README.md)).
 
 On macOS, LightGBM and PyTorch cannot run in the same process. Benchmark
 LightGBM on its own with `METABONET_PRELOAD_LIGHTGBM=1 python benchmark.py
@@ -97,13 +99,13 @@ See `models/gluformer.py` for an example. For Gluformer-style models you can sha
 
 ### Ridge and LightGBM (tabular baselines)
 
-The Ridge and LightGBM baselines trained under [other_models/results/](other_models/results) are packaged as Hub models. Each repo holds all four feature ablations (`cgm`, `insulin`, `carbs`, `all`) and the active one is selected via the `ablation=` kwarg:
+The Ridge and LightGBM baselines are trained with [train/train_tabular.py](train/train_tabular.py) and packaged in the Hub layout. The benchmark loads Ridge from [hub/ridge](hub/ridge) in this repository and LightGBM from the Hub. Each holds feature ablations (`cgm`, `insulin`, `carbs`, `all`) and the active one is selected via the `ablation=` kwarg:
 
 ```bash
 python benchmark.py --model ridge,ridge-cgm,lightgbm-insulin --batch_size 16 --device cpu
 ```
 
-Bare `ridge` / `lightgbm` defaults to the `all` ablation. To stage the Hub repos locally before pushing:
+Bare `ridge` selects the `all` ablation; bare `lightgbm` selects the Hub repo's default. To stage the Hub repos locally before pushing:
 
 ```bash
 python scripts/build_other_models_hub.py        # writes hub/ridge and hub/lightgbm
