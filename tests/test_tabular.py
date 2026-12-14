@@ -18,7 +18,7 @@ def test_train_tabular_and_load_ridge(tmp_path):
     pd.concat([pd.DataFrame({
         'PtID': f'p{i}', 'SequenceID': i, 'DatasetName': 'S', 'DataDtTm': ts,
         'CGM': 140 + 40 * np.sin(np.arange(400) / 20 + i),
-        'Insulin': 0.1, 'Carbs': 0.0,
+        'Insulin': 0.1, 'Carbs': 0.0, 'Keep': True,
     }) for i in range(8)]).to_parquet(tmp_path / 'train.parquet')
     for args in (['ridge'], ['lightgbm', 'cgm']):
         subprocess.run([sys.executable, ROOT / 'train' / 'train_tabular.py',

@@ -63,7 +63,10 @@ def run_benchmark(model, df, batch_size=1, device='cpu'):
                 carbs_values = sequence_data['Carbs'].values
                 
                 # Generate sliding windows
+                keep = sequence_data['Keep'].values
                 for i in range(0, seq_len - min_sequence_length + 1, step_size):
+                    if not keep[i]:
+                        continue
                     end_idx = i + min_sequence_length
                     cgm_window = cgm_values[i:end_idx]
                     

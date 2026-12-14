@@ -131,7 +131,10 @@ class GlucoseDataset(Dataset):
             if self.featurize:
                 features = self.featurize(seq_data['DataDtTm'].values, cgm)
 
+            keep = seq_data['Keep'].values
             for i in range(0, seq_len - MIN_SEQUENCE_LENGTH + 1, STEP_SIZE):
+                if not keep[i]:
+                    continue
                 x = features[i:i + SEQ_LEN]
                 y = cgm[i + SEQ_LEN:i + MIN_SEQUENCE_LENGTH]
                 self.windows.append((x, y))

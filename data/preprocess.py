@@ -20,7 +20,7 @@ class DatsetPreprocessor:
     def load_data(self):
         return metabonet.preprocess(self.dataset_path)
 
-    def interpolate_data(self, max_gap_minutes: int = 30):
+    def interpolate_data(self, max_gap_minutes: int = 20):
         patient_ids = self.dataset['PtID'].unique()
         ds = pd.DataFrame()
 
@@ -41,15 +41,24 @@ class DatsetPreprocessor:
                 patient_data['PtID'] = patient_data['PtID'].ffill()
                 patient_data['DatasetName'] = ds_name
 
-                # Interpolate CGM but only keep sub-30 minute gaps bookended by valid data.
+                # Interpolate CGM but only fill gaps of at most 20 minutes bookended by valid data.
                 nan = patient_data['CGM'].isna()
-                gap = nan & (nan.groupby((~nan).cumsum()).transform('sum') > 6)
+                gap = nan & (nan.groupby((~nan).cumsum()).transform('sum') > 4)
                 patient_data['CGM'] = patient_data['CGM'].interpolate(
                     method='linear',
                     limit_direction='forward',
-                    limit=6,
+                    limit=4,
                     limit_area='inside')
                 patient_data['CGM'] = patient_data['CGM'].mask(gap)
+
+                # Flag the window starts to keep: no zero-insulin run over 2 h
+                # in the 180-step input, and a carb > 0 in the 24 h before
+                # the prediction starts.
+                dry = (patient_data['Insulin'] == 0).rolling(25).sum() == 25
+                fed = patient_data['Carbs'].gt(0).rolling(288, min_periods=1)
+                patient_data['Keep'] = (
+                    (dry.rolling(156).max().shift(-179) == 0)
+                    & (fed.max().shift(-179) > 0))
 
                 # Find sequences of non-missing CGM data and number them.
                 is_not_nan = patient_data['CGM'].notna()
@@ -61,7 +70,7 @@ class DatsetPreprocessor:
 
                 ds = pd.concat([
                     ds, patient_data[[
-                        'PtID', 'DataDtTm', 'CGM', 'Insulin', 'Carbs', 'SequenceID', 'DatasetName'
+                        'PtID', 'DataDtTm', 'CGM', 'Insulin', 'Carbs', 'SequenceID', 'DatasetName', 'Keep'
                     ]]
                 ])
         # Filter out sequences shorter than 192 samples

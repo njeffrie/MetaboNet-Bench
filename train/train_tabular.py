@@ -41,6 +41,7 @@ def windows(df, variant):
     lags = np.arange(SEQ_LEN - HISTORY, SEQ_LEN)
     for _, seq in df.groupby('SequenceID'):
         starts = np.arange(0, len(seq) - SEQ_LEN - PRED_LEN + 1, STEP)
+        starts = starts[seq['Keep'].values[starts]]
         if not len(starts):
             continue
         cols = [seq[c].values.astype(np.float32)[starts[:, None] + lags]

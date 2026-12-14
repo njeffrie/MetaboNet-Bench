@@ -18,7 +18,7 @@ def test_train_then_predict(tmp_path, monkeypatch):
     pd.concat([pd.DataFrame({
         'PtID': f'p{i}', 'SequenceID': i, 'DatasetName': 'S', 'DataDtTm': ts,
         'CGM': 140 + 40 * np.sin(np.arange(400) / 20 + i),
-        'Insulin': 0.0, 'Carbs': 0.0,
+        'Insulin': 0.0, 'Carbs': 0.0, 'Keep': True,
     }) for i in range(8)]).to_parquet(tmp_path / 'train.parquet')
     hparams = {'model_type': 'gluformer', 'train': {'batch_size': 16},
                'gluformer': {'d_model': 24, 'n_heads': 4, 'd_fcn': 32}}
