@@ -1,4 +1,5 @@
 from models.models import HF_HUB_LIGHTGBM, HF_HUB_RIDGE, get_model
+from data.windowing import SEQ_LEN, WINDOW_LEN, load_preprocessed, rules_of, window_starts
 import numpy as np
 import pandas as pd
 from tqdm import tqdm
@@ -7,8 +8,8 @@ import os
 import re
 
 def load_dataset(subset_size=None):
-    """Load dataset from parquet file using pandas."""
-    df = pd.read_parquet('data/metabonet_test.parquet')
+    """Load the preprocessed test parquet (with its window selection rules)."""
+    df = load_preprocessed('data/metabonet_test.parquet')
     if subset_size is not None:
         df = df.head(subset_size)
     return df
@@ -30,11 +31,14 @@ def extract_patient_id(patient_id):
     return int(re.findall(r'\d+', str(patient_id))[-1])
 
 def run_benchmark(model, df, batch_size=1, device='cpu'):
-    """Run benchmark on a model and save results to parquet."""
+    """Run benchmark on a model and save results to parquet.
+
+    Windows follow data/windowing.py. Interpolated CGM targets are not scored.
+    """
     model_runner = get_model(model.lower(), device=device)
-    min_sequence_length = 192
-    pred_len = 12
-    step_size = 12  # 1 hour increments
+    rules = rules_of(df)
+    min_sequence_length = WINDOW_LEN
+    pred_len = WINDOW_LEN - SEQ_LEN
     
     # Collect all results
     all_results = []
@@ -58,21 +62,20 @@ def run_benchmark(model, df, batch_size=1, device='cpu'):
                 
                 # Convert to numpy arrays once
                 cgm_values = sequence_data['CGM'].values
+                observed = sequence_data['CGMObserved'].values
                 timestamps = sequence_data['DataDtTm'].values.astype(np.int64)
                 insulin_values = sequence_data['Insulin'].values
                 carbs_values = sequence_data['Carbs'].values
                 
                 # Generate sliding windows
-                keep = sequence_data['Keep'].values
-                for i in range(0, seq_len - min_sequence_length + 1, step_size):
-                    if not keep[i]:
-                        continue
+                for i in window_starts(sequence_data, rules):
                     end_idx = i + min_sequence_length
                     cgm_window = cgm_values[i:end_idx]
                     
                     # Model input: last 180 timesteps (192 - 12)
                     model_input_cgm = cgm_window[-192:-12]
-                    label = cgm_window[-12:]
+                    # Interpolated targets get NaN and are dropped below.
+                    label = np.where(observed[end_idx - 12:end_idx], cgm_window[-12:], np.nan)
                     
                     # Corresponding timestamps, insulin, carbs (180 timesteps)
                     ts_window = timestamps[i:i+180]
@@ -138,6 +141,10 @@ def run_benchmark(model, df, batch_size=1, device='cpu'):
     
     # Convert to DataFrame and save
     results_df = pd.DataFrame(all_results)
+    if len(results_df) > 0:
+        interpolated = results_df['label'].isna()
+        print(f'Left out {int(interpolated.sum())} interpolated targets')
+        results_df = results_df[~interpolated].reset_index(drop=True)
     
     # Calculate and print metrics
     if len(results_df) > 0:

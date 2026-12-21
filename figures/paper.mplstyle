@@ -1,0 +1,91 @@
+# Paper style for every figure of the repo (figures/ and events/).
+# Loaded by figures/model_styles.py; any script that imports it gets this style.
+#
+# Based on Lila's usual style, adjusted for a two-column paper:
+#   - figures are drawn at their printed size: 3.35 in (one column) or 7.0 in
+#     (full width), see COLUMN_WIDTH / TEXT_WIDTH in model_styles.py, so 8 pt
+#     here is 8 pt in the paper;
+#   - one font size everywhere (8 pt), legends 7 pt, figure titles 9 pt;
+#   - Times-like serif (STIX) to match the LaTeX body text;
+#   - thinner axes / ticks than the screen version, saturated colors first in
+#     the cycle (the pastel ones are kept after them);
+#   - 600 dpi PNG, TrueType (Type 42) fonts embedded in PDF.
+
+### FIGURE
+figure.facecolor: white
+figure.dpi: 100
+figure.titlesize: 9
+figure.titleweight: normal
+figure.constrained_layout.use: False
+
+### SAVING
+savefig.dpi: 600
+savefig.bbox: tight
+savefig.pad_inches: 0.02
+savefig.facecolor: white
+pdf.fonttype: 42
+ps.fonttype: 42
+
+### LINES
+lines.linewidth: 1.2
+lines.markersize: 4
+patch.facecolor: 0072B2
+patch.linewidth: 0.6
+
+### LEGEND
+legend.frameon: False
+legend.fontsize: 7
+legend.title_fontsize: 7
+legend.handlelength: 1.6
+legend.handletextpad: 0.4
+legend.columnspacing: 1.0
+legend.borderaxespad: 0.3
+legend.labelspacing: 0.3
+
+### FONTS
+font.family: serif
+font.serif: STIXGeneral, Nimbus Roman, Times New Roman, Times, DejaVu Serif
+font.weight: regular
+font.size: 8
+mathtext.fontset: stix
+mathtext.default: regular
+
+### TEXT
+text.color: 0.4
+
+### AXES
+axes.grid: False
+axes.facecolor: white
+axes.linewidth: 0.8
+axes.edgecolor: 0.4
+axes.labelcolor: 0.4
+axes.labelsize: 8
+axes.labelpad: 3
+axes.titlesize: 8
+axes.titlepad: 4
+axes.titlecolor: 0.25
+axes.spines.top: False
+axes.spines.right: False
+axes.prop_cycle: cycler('color', ['0173B2', 'DE8F05', '029E73', 'D55E00', 'CC78BC', 'CA9161', '949494', '56B4E9', '79216F', '15607F', '24906F', 'ECE133', '8FBCE5', 'BCEEDF', 'F2CFEE', 'DCEAF7'])
+
+### GRID (off by default; scripts that turn it on get a light one)
+grid.color: 0.9
+grid.linewidth: 0.5
+
+### TICKS
+xtick.direction: in
+ytick.direction: in
+xtick.color: 0.4
+ytick.color: 0.4
+xtick.labelcolor: 0.4
+ytick.labelcolor: 0.4
+xtick.labelsize: 8
+ytick.labelsize: 8
+xtick.major.size: 3
+ytick.major.size: 3
+xtick.major.width: 0.8
+ytick.major.width: 0.8
+xtick.minor.size: 1.5
+ytick.minor.size: 1.5
+xtick.major.pad: 2.5
+ytick.major.pad: 2.5

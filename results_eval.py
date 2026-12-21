@@ -8,7 +8,7 @@ from tqdm import tqdm
 import matplotlib.pyplot as plt
 import os
 
-from eval_utils import mard, prediction_columns, rmse
+from eval_utils import dts_zones, mard, model_result_files, prediction_columns, rmse
 
 
 def _find_column(df, candidates):
@@ -103,7 +103,7 @@ def load_results_with_split_column(results_dir="results", ds_path="data/metabone
             return None
 
         lookup = _build_split_lookup(test_df, patient_col, dataset_col)
-    result_files = sorted(results_dir.glob("*_results.parquet"))
+    result_files = model_result_files(results_dir)
     if not result_files:
         print(f"No *_results.parquet found in {results_dir}")
         return None
@@ -205,29 +205,9 @@ def compute_metrics(df, calculate_by_split):
         print(part.pivot_table(index="model", columns="horizon_minutes", values="mard", aggfunc="first").round(2).to_string())
     return results_df
 
-def dts_zone_counts(labels, predictions, dts_grid_path, extent=(-62, 835, -47, 646)):
+def dts_zone_counts(labels, predictions):
     """Calculate DTS zone counts for predictions and labels"""
-    zone_rgb = {
-        'A': np.array([0.5647059, 0.72156864, 0.5019608], dtype=np.float32),
-        'B': np.array([1.0039216, 1.0039216, 0.59607846], dtype=np.float32),
-        'C': np.array([0.972549, 0.8156863, 0.5647059], dtype=np.float32),
-        'D': np.array([0.9411765, 0.53333336, 0.5019608], dtype=np.float32),
-        'E': np.array([0.78431374, 0.53333336, 0.65882355], dtype=np.float32),
-    }
-    r, p = map(lambda x: np.asarray(x).ravel(), (labels, predictions))
-    
-    img = plt.imread(dts_grid_path).astype(np.float32)
-    h, w = img.shape[:2]
-    xmin, xmax, ymin, ymax = extent
-    
-    xi = np.round((r - xmin) / (xmax - xmin) * (w - 1)).astype(int)
-    yi = np.round((ymax - p) / (ymax - ymin) * (h - 1)).astype(int)
-    pix = img[yi, xi, :3]
-    
-    keys = np.array(list(zone_rgb), dtype='<U1')
-    cols = np.stack([zone_rgb[k] for k in keys], axis=0)
-    z = keys[np.argmin(((pix[:, None] - cols)**2).sum(-1), axis=1)]
-    
+    z = dts_zones(labels, predictions)
     return {k: int((z == k).sum()) for k in 'ABCDE'}
 
 def plot_dts_error_grid(df, model_name, horizon_min, subset_size = 2000):
@@ -235,7 +215,7 @@ def plot_dts_error_grid(df, model_name, horizon_min, subset_size = 2000):
     dts_grid_path='data/dts_grid.png'
     df = df[df["horizon"] == horizon_min // 5].dropna(subset=[model_name, "label"])
     labels, predictions = df["label"].values, df[model_name].values
-    zone_counts = dts_zone_counts(labels, predictions, dts_grid_path)
+    zone_counts = dts_zone_counts(labels, predictions)
     zone_pct = {k: round(v / len(labels) * 100, 2) for k, v in zone_counts.items()}
     if subset_size is not None and subset_size < len(labels):
         indices = np.random.choice(len(labels), subset_size, replace=False)

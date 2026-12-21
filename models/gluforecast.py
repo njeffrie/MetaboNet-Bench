@@ -13,15 +13,28 @@ FEATURE_COLUMNS = {
 }
 
 
-def _time_features(ts_seconds: torch.Tensor) -> torch.Tensor:
+N_TIME_FEATURES = 4
+
+
+def time_features(timestamps) -> np.ndarray:
+    """Time-of-day and day-of-week sin/cos of each timestamp.
+
+    timestamps are datetime64 or epoch nanoseconds or seconds. The phase is
+    computed in float64 (float32 epoch seconds are only exact to about two
+    minutes); the result is float32 with a trailing axis of N_TIME_FEATURES.
+    """
+    ts = np.asarray(timestamps)
+    if np.issubdtype(ts.dtype, np.datetime64):
+        ts = ts.astype('datetime64[ns]').astype(np.int64)
+    ts = ts.astype(np.float64)
+    if np.nanmax(np.abs(ts)) > 1e12:
+        ts = ts / 1e9
     day = 24 * 60 * 60
     week = 7 * day
-    tod = 2 * torch.pi * (ts_seconds % day) / day
-    tow = 2 * torch.pi * (ts_seconds % week) / week
-    return torch.stack([
-        torch.sin(tod), torch.cos(tod),
-        torch.sin(tow), torch.cos(tow),
-    ], dim=-1)
+    tod = 2 * np.pi * np.mod(ts, day) / day
+    tow = 2 * np.pi * np.mod(ts, week) / week
+    return np.stack([np.sin(tod), np.cos(tod), np.sin(tow), np.cos(tow)],
+                    axis=-1).astype(np.float32)
 
 
 class _CausalSelfAttention(nn.Module):
@@ -115,20 +128,12 @@ class GluForecastModel(nn.Module):
         carbs = x[:, :, idx['Carbs']] if 'Carbs' in idx else torch.zeros_like(cgm)
         return cgm, insulin, carbs
 
-    def _build_model_input(
-        self,
-        x: torch.Tensor,
-        timestamps: Optional[torch.Tensor] = None,
-    ) -> torch.Tensor:
+    def _build_model_input(self, x: torch.Tensor) -> torch.Tensor:
+        """x holds the feature columns, then the N_TIME_FEATURES columns of
+        time_features() of the input timestamps."""
         cgm, insulin, carbs = self._split_channels(x)
-        bsz, t = cgm.shape
-        if timestamps is None:
-            tf = torch.zeros((bsz, t, 4), dtype=x.dtype, device=x.device)
-        else:
-            ts = timestamps.to(dtype=torch.float32, device=x.device)
-            if ts.abs().max().item() > 1e12:
-                ts = ts / 1e9
-            tf = _time_features(ts)
+        n = len(self.feature_cols)
+        tf = x[:, :, n:n + N_TIME_FEATURES]
         return torch.cat(
             [cgm.unsqueeze(-1), insulin.unsqueeze(-1), carbs.unsqueeze(-1), tf],
             dim=-1,
@@ -137,10 +142,9 @@ class GluForecastModel(nn.Module):
     def forward(
         self,
         x: torch.Tensor,
-        timestamps: Optional[torch.Tensor] = None,
         mask: Optional[torch.Tensor] = None,
     ) -> torch.Tensor:
-        x7 = self._build_model_input(x, timestamps=timestamps)
+        x7 = self._build_model_input(x)
         bsz, t, _ = x7.shape
         h = self.input_proj(x7) + self.pos_emb[:, :t]
         attn_mask = None
@@ -164,6 +168,10 @@ class GluForecast:
         self.device = device
         ckpt = torch.load(checkpoint_path, map_location=device, weights_only=True)
         hp = ckpt.get('gluforecast_hparams') or {}
+        # Checkpoints of the earlier optional version mark time inputs with use_time.
+        if not (ckpt.get('time_inputs') or hp.get('use_time')):
+            raise ValueError(f'{checkpoint_path} was trained without time inputs; '
+                             'retrain it with train/train.py')
         self.model = GluForecastModel(
             feature_set=feature_set,
             d_model=hp.get('d_model', 128),
@@ -179,10 +187,10 @@ class GluForecast:
     def predict(self, timestamps, cgm, insulin, carbs):
         channels = {'CGM': cgm, 'Insulin': insulin, 'Carbs': carbs}
         x = np.stack([channels[c] for c in self.feature_cols], axis=-1)
+        x = np.concatenate([x, time_features(timestamps)], axis=-1)
         x_t = torch.tensor(x, dtype=torch.float32, device=self.device)
-        ts_t = torch.tensor(timestamps, dtype=torch.float32, device=self.device)
         with torch.no_grad():
-            pred = self.model(x_t, timestamps=ts_t)
+            pred = self.model(x_t)
         return pred.detach().cpu().numpy()
 
 # Backward-compatible spelling for older imports.

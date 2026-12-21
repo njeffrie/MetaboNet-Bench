@@ -7,35 +7,32 @@ Encoding:
 """
 
 import re
+from pathlib import Path
 
 import matplotlib as mpl
+import matplotlib.style  # noqa: F401  (mpl.style is not loaded by 'import matplotlib')
 
-# Use serif everywhere across the figures package. Importing this module is the
-# entry point for every plotting script, so setting rcParams here applies the
-# choice globally without each script needing to opt in.
-mpl.rcParams['font.family'] = 'serif'
-mpl.rcParams['font.serif'] = [
-    'DejaVu Serif', 'Times New Roman', 'Times', 'Computer Modern Roman', 'serif',
-]
-mpl.rcParams['mathtext.fontset'] = 'dejavuserif'
+# One paper style for every figure (figures/ and events/): importing this
+# module applies figures/paper.mplstyle globally, so scripts must not set font
+# sizes themselves. Draw figures at their printed size so that 8 pt in the
+# style is 8 pt in the paper.
+mpl.style.use(Path(__file__).with_name('paper.mplstyle'))
 
-# Larger default text everywhere. Individual call sites can still override via
-# the ``fontsize=`` kwarg, but anywhere we don't pass an explicit fontsize will
-# now pick up these bigger defaults.
-mpl.rcParams['axes.titlesize'] = 16
-mpl.rcParams['axes.labelsize'] = 14
-mpl.rcParams['figure.titlesize'] = 18
-mpl.rcParams['xtick.labelsize'] = 12
-mpl.rcParams['ytick.labelsize'] = 12
-mpl.rcParams['legend.fontsize'] = 12
-mpl.rcParams['legend.title_fontsize'] = 13
+COLUMN_WIDTH = 3.35  # in, one column of a two-column paper
+TEXT_WIDTH = 7.0     # in, full page width
+
+
+def paper_size(width: float, height: float) -> tuple[float, float]:
+    """Scale a figure size to the full text width, keeping its aspect ratio."""
+    return TEXT_WIDTH, round(height * TEXT_WIDTH / width, 2)
+
 
 # Color by feature set
 FEATURE_COLORS = {
-    'none':          '#1f77b4',  # blue       — CGM only
-    'carbs':         '#ff7f0e',  # orange     — CGM + carbs
-    'insulin':       '#d62728',  # red        — CGM + insulin
-    'insulin+carbs': '#9467bd',  # purple     — CGM + insulin + carbs
+    'none':          '#949494',  # grey       — CGM only (reference)
+    'carbs':         '#DE8F05',  # orange     — CGM + carbs
+    'insulin':       '#0173B2',  # blue       — CGM + insulin
+    'insulin+carbs': '#79216F',  # plum       — CGM + insulin + carbs
 }
 
 # Models used for the feature-set ablation study (same architecture, varying
@@ -189,7 +186,7 @@ def get_model_label(model: str, color_by: str = 'arch') -> str:
     return base
 
 
-def add_figsize_arg(parser, default=(10.0, 6.0), name='--figsize', help_suffix=''):
+def add_figsize_arg(parser, default=(7.0, 4.2), name='--figsize', help_suffix=''):
     """Add a --figsize W H CLI flag to ``parser``."""
     parser.add_argument(
         name, type=float, nargs=2, default=list(default), metavar=('W', 'H'),
@@ -226,23 +223,21 @@ def add_model_legend_below(fig, ax, ncol=None):
         loc='upper center',
         bbox_to_anchor=(0.5, -0.02),
         ncol=ncol,
-        fontsize=10,
-        framealpha=0.9,
     )
 
 # Color by architecture (alternative scheme for plots that show only one variant per arch).
 # `le` is the new short name for the linear baseline; we keep `linear` styled too
 # so older combined parquets still render with the right color.
 ARCH_COLORS = {
-    'lstm':        '#1f77b4',  # blue
-    'gluforecast': '#9467bd',  # purple
-    'units':       '#2ca02c',  # green
-    'gluformer':   '#ff7f0e',  # orange
-    'lightgbm':    '#8c564b',  # brown
-    'linear':      '#e377c2',  # pink
-    'le':          '#e377c2',  # pink (renamed from 'linear')
-    'ridge':       '#7f7f7f',  # grey
-    'zoh':         '#17becf',  # cyan
+    'lstm':        '#0173B2',  # blue
+    'gluforecast': '#CC78BC',  # pink-purple
+    'units':       '#029E73',  # green
+    'gluformer':   '#DE8F05',  # orange
+    'lightgbm':    '#79216F',  # plum
+    'linear':      '#D55E00',  # vermillion
+    'le':          '#D55E00',  # vermillion (renamed from 'linear')
+    'ridge':       '#949494',  # grey
+    'zoh':         '#56B4E9',  # sky blue
 }
 
 # Marker and linestyle by architecture
@@ -258,14 +253,24 @@ ARCH_STYLES = {
     'zoh':         {'marker': '*', 'linestyle': (0, (3, 5, 1, 5, 1, 5))},  # dashdotdotted
 }
 
-# Thin black outline on every marker so distinct shapes are easier to read
-MARKER_EDGE_COLOR = 'black'
-MARKER_EDGE_WIDTH = 0.5
+# Thin white outline on every marker so overlapping markers stay distinct
+MARKER_EDGE_COLOR = 'white'
+MARKER_EDGE_WIDTH = 0.4
+
+# Order of the models in every paper legend and table (baselines last).
+PAPER_ORDER = ['lstm', 'gluforecast', 'units', 'gluformer', 'lightgbm', 'ridge', 'zoh', 'le']
+
+
+def paper_rank(model: str) -> int:
+    """Position of a model's architecture in PAPER_ORDER (unknown ones last)."""
+    arch, _ = _parse_model(model)
+    return PAPER_ORDER.index(arch) if arch in PAPER_ORDER else len(PAPER_ORDER)
+
 
 ARCH_DISPLAY_NAMES = {
     'lstm':        'LSTM',
     'gluforecast': 'GluForecast',
-    'units':       'UNITS',
+    'units':       'UniTS',
     'gluformer':   'Gluformer',
     'lightgbm':    'LightGBM',
     'linear':      'Linear',
@@ -357,14 +362,14 @@ def line_style_for(model: str, color_by: str = 'arch') -> dict:
         return {
             'marker': get_model_marker(model),
             'linestyle': get_model_linestyle(model),
-            'linewidth': 1.2,
-            'markersize': 5,
+            'linewidth': 0.9,
+            'markersize': 3.5,
         }
     return {
         'marker': 'o',
         'linestyle': '-',
-        'linewidth': 2.0,
-        'markersize': 6,
+        'linewidth': 1.0,
+        'markersize': 3.5,
     }
 
 
@@ -395,7 +400,7 @@ def get_feature_legend_handles(features=None):
     }
     keys = list(features) if features is not None else list(labels.keys())
     return [
-        Line2D([0], [0], color=FEATURE_COLORS[k], linewidth=3, label=labels[k])
+        Line2D([0], [0], color=FEATURE_COLORS[k], linewidth=1.8, label=labels[k])
         for k in keys if k in labels
     ]
 
@@ -414,7 +419,7 @@ def get_arch_legend_handles(archs=None):
                linestyle=ARCH_STYLES[k]['linestyle'],
                markeredgecolor=MARKER_EDGE_COLOR,
                markeredgewidth=MARKER_EDGE_WIDTH,
-               linewidth=2, markersize=6, label=ARCH_DISPLAY_NAMES.get(k, k))
+               linewidth=1.2, markersize=4, label=ARCH_DISPLAY_NAMES.get(k, k))
         for k in keys if k in ARCH_STYLES
     ]
 
@@ -426,18 +431,12 @@ def add_style_legends(ax, feature_loc='lower right', arch_loc='lower center'):
         handles=get_feature_legend_handles(),
         title='Feature set',
         loc=feature_loc,
-        fontsize=8,
-        title_fontsize=8,
-        framealpha=0.9,
     )
     ax.add_artist(feat_legend)
     arch_legend = ax.legend(
         handles=get_arch_legend_handles(),
         title='Architecture',
         loc=arch_loc,
-        fontsize=8,
-        title_fontsize=8,
-        framealpha=0.9,
     )
     ax.add_artist(arch_legend)
 
@@ -455,8 +454,6 @@ def add_legends_below(fig, ax, model_ncol: int = 6, include_model_legend: bool =
     are not clipped from the rendered file.
     """
     common = dict(
-        fontsize=8,
-        title_fontsize=9,
         framealpha=0.9,
         columnspacing=1.0,
         handletextpad=0.4,

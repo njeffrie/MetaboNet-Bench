@@ -20,7 +20,15 @@ from models.lstm import LSTM
 from models.UniTS import UniTS
 from models.gluforecast import GluForecast
 
-ABLATION_CKPT_DIR = 'checkpoints'
+# Local weights, until the retrained ones are published. METABONET_CKPT_DIR
+# points the neural models at a train/train.py output folder; gluformer and
+# gluformer-tiny then load <dir>/gluformer_cgm.pth and
+# <dir>/gluformer_tiny/gluformer_cgm.pth instead of the Hub.
+# METABONET_TABULAR_DIR points ridge-* and lightgbm-* at a
+# train/train_tabular.py output folder.
+ABLATION_CKPT_DIR = os.environ.get('METABONET_CKPT_DIR', 'checkpoints')
+LOCAL_GLUFORMER = 'METABONET_CKPT_DIR' in os.environ
+TABULAR_DIR = os.environ.get('METABONET_TABULAR_DIR')
 
 HF_HUB_RIDGE = 'anonymous-4FAD/Ridge'
 # Ridge weights are small enough to live in this repository.
@@ -53,6 +61,13 @@ def _split_ablation(name: str, prefix: str) -> str:
 
 
 def get_model(name, device='cpu'):
+    if name in ('gluformer', 'gluformer-tiny') and LOCAL_GLUFORMER:
+        sub = 'gluformer_tiny/' if name == 'gluformer-tiny' else ''
+        return GluformerLocal(f'{ABLATION_CKPT_DIR}/{sub}gluformer_cgm.pth', device=device)
+    if TABULAR_DIR and (name.startswith('ridge') or name.startswith('lightgbm')):
+        from models.tabular_local import TabularLocal
+        kind = 'ridge' if name.startswith('ridge') else 'lightgbm'
+        return TabularLocal(kind, _split_ablation(name, kind), TABULAR_DIR)
     if name == 'gluformer':
         return Gluformer('anonymous-4FAD/Gluformer', device)
     elif name == 'gluformer-tiny':

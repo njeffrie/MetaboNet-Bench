@@ -1,9 +1,9 @@
 {
   "model_type": "units",
   "train": {
-    "lr": 0.0018651330982961526,
-    "batch_size": 1024,
-    "weight_decay": 1.0514420034527667e-05,
+    "lr": 0.0003036409702951746,
+    "batch_size": 256,
+    "weight_decay": 5.818426276646666e-05,
     "max_epochs": 20,
     "patience": 5,
     "grad_clip": 1.0

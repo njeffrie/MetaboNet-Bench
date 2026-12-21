@@ -1,0 +1,33 @@
+# Preprocessing of the benchmark, in three stages (paper, Methods):
+#
+#   1. datasets and participants  data/dataset_processors/metabonet.py
+#   2. continuous series          data/preprocess.py
+#   3. window selection           data/windowing.py
+#
+# data/preprocess.py stores this configuration in the parquet it writes.
+# Window selection reads it back from there, so training, validation and test
+# windows always follow the rules their file was preprocessed with. After
+# changing a value, rerun data/preprocess.py (--config <file>).
+
+datasets_and_participants:
+  # Drop datasets without any carbohydrate entry (no carbs > 0 on any row).
+  exclude_datasets_without_carbs: true
+  # Drop participants on multiple daily injections (any row flagged MDI):
+  # their long-acting insulin outlasts the 15-hour input.
+  exclude_mdi_participants: true
+
+continuous_series:
+  # Linearly interpolate CGM gaps up to this long, measured between the two
+  # readings around the gap (20 min = 3 missing readings). Longer gaps stay
+  # missing.
+  cgm_max_interpolation_minutes: 20
+  # Carbohydrate amounts are clipped to [0, carbs_max_grams].
+  carbs_max_grams: 200
+
+window_selection:
+  # Rule 2: the input has no period of zero insulin (recorded 0 or missing)
+  # longer than this.
+  max_zero_insulin_minutes: 120
+  # Rule 3: the period of this length up to the prediction time t contains
+  # a carbohydrate entry (carbs > 0).
+  meal_lookback_minutes: 1440

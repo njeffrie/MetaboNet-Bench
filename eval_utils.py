@@ -30,11 +30,20 @@ def mard(pred, label):
     return np.mean(np.abs(pred - label) / np.abs(label)) * 100
 
 
+def model_result_files(results_dir):
+    """The <model>_results.parquet files written by benchmark.py in results_dir.
+
+    combined_results*.parquet files written in the same folder are skipped.
+    """
+    return [path for path in sorted(Path(results_dir).glob('*_results.parquet'))
+            if not path.name.startswith('combined_results')]
+
+
 def load_results(input_path):
     input_path = Path(input_path)
     if input_path.is_dir():
         frames = []
-        for path in sorted(input_path.glob('*_results.parquet')):
+        for path in model_result_files(input_path):
             df = pd.read_parquet(path)
             if 'model' not in df.columns:
                 df['model'] = path.stem.replace('_results', '')
@@ -88,22 +97,64 @@ def bootstrap_mean_ci(values, n_bootstrap, ci, rng, seed, device, batch_size,
     return float(estimate), float(lower), float(upper)
 
 
-def dts_zones(labels, predictions, dts_grid_path, extent=(-62, 835, -47, 646)):
-    import matplotlib.pyplot as plt
+# Diabetes Technology Society error grid, zone boundaries from Klonoff et al. 2024,
+# J Diabetes Sci Technol 18(6):1346-1361, Supplemental Appendix 2, Table A1.
+# Upper boundary k (prediction above reference): pred = flat for ref <= 50,
+# else slope * (ref - 50) + flat.
+DTS_UPPER = [(60.0, 540 / 450), (86.5, 513.5 / 297), (124.0, 476 / 191), (179.0, 421 / 117)]
+# Lower boundary k (prediction below reference): none for ref <= ref0,
+# else slope * (ref - ref0) + 50.
+DTS_LOWER = [(62.5, 430 / 537.5), (97.5, 257 / 502.5), (153.0, 147 / 447), (238.0, 76 / 362)]
 
-    zone_rgb = {
-        'A': np.array([0.5647059, 0.72156864, 0.5019608], dtype=np.float32),
-        'B': np.array([1.0039216, 1.0039216, 0.59607846], dtype=np.float32),
-        'C': np.array([0.972549, 0.8156863, 0.5647059], dtype=np.float32),
-        'D': np.array([0.9411765, 0.53333336, 0.5019608], dtype=np.float32),
-        'E': np.array([0.78431374, 0.53333336, 0.65882355], dtype=np.float32),
-    }
-    r, p = map(lambda x: np.asarray(x).ravel(), (labels, predictions))
-    img = plt.imread(dts_grid_path).astype(np.float32)
-    h, w = img.shape[:2]
-    xmin, xmax, ymin, ymax = extent
-    x = np.round((r - xmin) / (xmax - xmin) * (w - 1)).astype(int)
-    y = np.round((ymax - p) / (ymax - ymin) * (h - 1)).astype(int)
-    keys = np.array(list(zone_rgb), dtype='<U1')
-    colors = np.stack([zone_rgb[k] for k in keys])
-    return keys[np.argmin(((img[y, x, :3][:, None] - colors) ** 2).sum(-1), axis=1)]
+
+def dts_zones(labels, predictions):
+    """DTS error grid zone (A..E) of every (reference, prediction) pair.
+
+    Each boundary crossed, above or below the reference, moves the pair one
+    zone away from A.
+    """
+    r, p = (np.asarray(x, dtype=np.float64).ravel() for x in (labels, predictions))
+    k = np.zeros(r.shape, dtype=int)
+    for (flat, up), (ref0, low) in zip(DTS_UPPER, DTS_LOWER):
+        upper = np.where(r <= 50, flat, up * (r - 50) + flat)
+        lower = np.where(r <= ref0, 0.0, low * (r - ref0) + 50)
+        k += (p > upper) | (p < lower)
+    return np.array(list('ABCDE'))[k]
+
+
+def cluster_ids(df):
+    """Participant code per row: (dataset, patient_id), as patient ids repeat across datasets."""
+    if 'dataset' in df.columns:
+        keys = df['dataset'].astype(str) + '/' + df['patient_id'].astype(str)
+    else:
+        keys = df['patient_id'].astype(str)
+    return pd.factorize(keys)[0]
+
+
+def participant_weights(n_groups, n_bootstrap, seed):
+    """How many times each participant is drawn in each resample, (n_bootstrap, n_groups)."""
+    rng = np.random.default_rng(seed)
+    return rng.multinomial(n_groups, np.full(n_groups, 1.0 / n_groups),
+                           size=n_bootstrap).astype(np.float64)
+
+
+def cluster_bootstrap_mean_ci(values, clusters, n_bootstrap, ci, seed,
+                              transform=lambda x: x):
+    """Bootstrap CI of the pooled mean of values, resampling whole participants.
+
+    Each resample draws as many participants as there are, with replacement,
+    and recomputes sum(values) / count over their rows. The estimate is the
+    same pooled mean as bootstrap_mean_ci; only the CI differs, because the
+    predictions of one participant are not independent.
+    """
+    values = np.asarray(values, dtype=np.float64)
+    codes = pd.factorize(np.asarray(clusters))[0]
+    n_groups = int(codes.max()) + 1
+    sums = np.bincount(codes, weights=values, minlength=n_groups)
+    counts = np.bincount(codes, minlength=n_groups).astype(np.float64)
+    weights = participant_weights(n_groups, n_bootstrap, seed)
+    samples = (weights @ sums) / (weights @ counts)
+    alpha = (100 - ci) / 2
+    estimate = transform(values.mean())
+    lower, upper = transform(np.percentile(samples, [alpha, 100 - alpha]))
+    return float(estimate), float(lower), float(upper)

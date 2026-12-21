@@ -1,6 +1,0 @@
-matplotlib
-numpy
-pandas
-pyarrow
-scipy
-statsmodels

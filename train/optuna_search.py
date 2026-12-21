@@ -38,13 +38,13 @@ if str(PROJECT_ROOT) not in sys.path:
 from train.train import (
     FEATURE_SETS,
     GlucoseDataset,
-    split_train_val,
     make_lstm,
     make_units,
     make_gluforecast,
     run_training_loop,
     get_dataloader_kwargs,
 )
+from data.build_splits import load_train_val, sample_sequences
 from train.hparams import (
     AblationHyperParams,
     TrainHParams,
@@ -140,8 +140,9 @@ def run_one_study(
 ) -> None:
     feature_cols = FEATURE_SETS[feature_set]
     input_dim = len(feature_cols)
-    train_ds = GlucoseDataset(train_df, feature_cols)
-    val_ds = GlucoseDataset(val_df, feature_cols)
+    with_time = model_type == 'gluforecast'
+    train_ds = GlucoseDataset(train_df, feature_cols, with_time=with_time)
+    val_ds = GlucoseDataset(val_df, feature_cols, with_time=with_time)
     target_is_mgdl_scale = bool(val_df['CGM'].median() > 20)
 
     sampler = optuna.samplers.TPESampler(seed=seed)
@@ -294,6 +295,9 @@ def _trials_for_model(
 
 @click.command()
 @click.option('--data_path', type=str, default='data/metabonet_train.parquet')
+@click.option('--val_data_path', type=str, default='data/metabonet_validation.parquet',
+              help='Path to the preprocessed validation parquet (participants held '
+                   'out by data/build_splits.py)')
 @click.option('--device', type=str, default='cpu')
 @click.option('--n_trials', type=int, default=30,
               help='Trials per study if --n-trials-lstm / --n-trials-units not set')
@@ -326,24 +330,24 @@ def _trials_for_model(
               help='MedianPruner: trials before pruning')
 @click.option('--pruner-n-warmup-steps', type=int, default=3,
               help='MedianPruner: epochs (steps) before pruning')
-@click.option('--subset-size', type=int, default=None,
-              help='Subset size to run the study on')
+@click.option('--subset-fraction', 'subset_fraction', type=float, default=1.0, show_default=True,
+              help='Run the study on this fraction of the sequences of train and of '
+                   'validation (whole sequences, drawn with --seed)')
 def main(
-    data_path, device, n_trials, n_trials_lstm, n_trials_units, n_trials_gluforecast,
+    data_path, val_data_path, device, n_trials, n_trials_lstm, n_trials_units, n_trials_gluforecast,
     max_epochs_per_trial, seed, models,
     tune_feature_sets, out_dir, study_name, num_workers,
     amp, tf32, no_pruner, pruner_n_startup_trials, pruner_n_warmup_steps,
-    subset_size,
+    subset_fraction,
     ):
     random.seed(seed)
     np.random.seed(seed)
     torch.manual_seed(seed)
 
-    print(f'Loading {data_path} ...')
-    df = pd.read_parquet(data_path)
-    if subset_size is not None:
-        df = df.sample(subset_size)
-    train_df, val_df = split_train_val(df)
+    print(f'Loading {data_path} and {val_data_path} ...')
+    train_df, val_df = load_train_val(data_path, val_data_path)
+    train_df = sample_sequences(train_df, subset_fraction, seed)
+    val_df = sample_sequences(val_df, subset_fraction, seed)
     print(f'  Train seq: {train_df["SequenceID"].nunique()}, '
           f'Val seq: {val_df["SequenceID"].nunique()}')
 
@@ -381,7 +385,8 @@ def main(
     print('\nDone. Outputs are under <out_dir>/<feature_set>/best_<model>.json.')
     print('Run final training with:')
     print(f'  python -m train.train --optuna_dir {out_dir} '
-          f'--data_path {data_path} --device {device}{extra}')
+          f'--data_path {data_path} --val_data_path {val_data_path} '
+          f'--device {device}{extra}')
 
 
 if __name__ == '__main__':

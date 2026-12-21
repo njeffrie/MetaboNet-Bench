@@ -544,10 +544,16 @@ def load_from_single_multi_model_file(filepath: Path) -> pd.DataFrame:
     )
 
 
+def model_result_files(results_dir: Path) -> list:
+    """The <model>_results.parquet files of benchmark.py, without combined_results*.parquet."""
+    return [p for p in sorted(results_dir.glob("*_results.parquet"))
+            if not p.name.startswith("combined_results")]
+
+
 def load_from_parquet_dir(results_dir: Path) -> pd.DataFrame:
     """Read flat *_results.parquet files and return combined wide DataFrame."""
     all_dfs = []
-    for pq_file in sorted(results_dir.glob("*_results.parquet")):
+    for pq_file in model_result_files(results_dir):
         print(f"Processing: {pq_file.name}")
         df = process_parquet_file(pq_file)
         all_dfs.append(df)
@@ -730,6 +736,7 @@ def combine_results(
     merge_demographics: bool = True,
     metabonet_path: str | None = None,
 ) -> pd.DataFrame | None:
+    Path(output_path).parent.mkdir(parents=True, exist_ok=True)
     # Auto-detect: single multi-model file vs. directory of per-model files.
     if results_path.is_file():
         # Streaming path: never materialize all models in memory at once.
@@ -739,7 +746,7 @@ def combine_results(
         )
         return None
     if results_path.is_dir():
-        has_parquets = bool(list(results_path.glob("*_results.parquet")))
+        has_parquets = bool(model_result_files(results_path))
         has_npy_subdirs = any(
             p.is_dir() and not p.name.startswith('.')
             for p in results_path.iterdir()

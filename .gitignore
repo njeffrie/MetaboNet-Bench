@@ -7,3 +7,22 @@ hub/lightgbm/config.json
 other_models/
 __pycache__/
 .DS_Store
+# Event evaluation forecasts and results (derived from the data)
+events/data/
+events/results/
+events/results_cov*/
+# Paper figures, tables and their intermediate files (paper/make_all.sh)
+paper/output/
+# Virtual environments
+.venv/
+# MetaboNet data (under a data use agreement) and files derived from it
+data/*.parquet
+data/*.parquet.json
+data/splits/
+# Outputs of the benchmark, training and figures
+results/
+results_summary/
+figure_summary/
+combined_results*.parquet
+train/optuna/
+logs/

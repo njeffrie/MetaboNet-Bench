@@ -1,0 +1,21 @@
+{
+  "horizon_min": 60,
+  "n_consecutive": 3,
+  "n_alarm": 3,
+  "merge_gap_min": 30,
+  "min_coverage": 0.5,
+  "min_future_coverage": 1.0,
+  "post_event_min": 0,
+  "late_as_fp": false,
+  "skip_unobserved": false,
+  "min_leads": [0, 5, 10, 15, 20, 30],
+  "events": [
+    {"name": "hypo70",   "threshold": 70,  "direction": "below", "alarm_grid": [50, 130, 2.5]},
+    {"name": "hypo54",   "threshold": 54,  "direction": "below", "alarm_grid": [39, 119, 2.5]},
+    {"name": "hyper180", "threshold": 180, "direction": "above", "alarm_grid": [150, 220, 2.5]},
+    {"name": "hyper250", "threshold": 250, "direction": "above", "alarm_grid": [220, 290, 2.5]}
+  ],
+  "fa_target_per_day": 1.0,
+  "bootstrap": 1000,
+  "seed": 0
+}
